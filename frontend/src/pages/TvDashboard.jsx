@@ -1885,7 +1885,7 @@ export default function TvDashboard() {
           (GRN / gate entry). The ERP mirror only reaches back to its horizon, so
           the last band is "no inward since then" — a floor, not an exact age. */}
       <Card className="min-w-0 p-[0.7vh] order-3 landscape:order-5">
-        <PanelHead tight icon={Hourglass} color={STATUS.above} title="Tied-up ₹" short="Tied-up ₹"
+        <PanelHead tight icon={Hourglass} color={STATUS.above} title="Tied-up ₹ · Excess & Discontinued" short="Excess & Discontinued ₹"
           action="View Details" onAction={agingBands ? openAgingAll : openExcess} />
         {mgState !== "ok" || !aging ? <PanelState state={mgState === "ok" ? "error" : mgState} onRetry={reload} h="8.6vh" />
           : !aging.total?.parts ? (
@@ -1902,7 +1902,7 @@ export default function TvDashboard() {
                 label={`Tied up: ${fmtMoney(tiedTotal)}. Open the list`}>
                 <span className="money-alert shrink-0 text-[2.1vh] landscape:text-[2.6vh] font-extrabold leading-none tabular-nums">{fmtMoney(tiedTotal)}</span>
                 <span className="min-w-0 text-[1.05vh] landscape:text-[1.2vh] leading-tight text-[var(--dx-t3)] line-clamp-2">
-                  tied up · {fmtInt((aging.total?.parts || 0) + disc.held.length)} parts
+                  tied up · {fmtMoney(aging.idle?.value)} idle 91+ days or no inward{disc.value ? ` · ${fmtMoney(disc.value)} discontinued` : ""}
                 </span>
               </Tap>
               <div className="mt-[0.4vh] landscape:mt-[0.7vh] space-y-[0.3vh] landscape:space-y-[0.5vh]"
