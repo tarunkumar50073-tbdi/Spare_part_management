@@ -3352,7 +3352,10 @@ function MoveCalendar({ range, onChange, busy, idle = "Last 6 months" }) {
   const fmt = (v) => fmtIsoDay(v);
   const cell = "flex items-center justify-center rounded-full text-[1.3vh] font-semibold cursor-pointer select-none";
   const lead = new Date(cur.y, cur.m, 1).getDay();
-  const days = [...Array(lead).fill(null), ...Array.from({ length: last(cur.y, cur.m) }, (_, i) => i + 1)];
+  // Always six weeks (42 cells), so the calendar keeps one height from month
+  // to month (28 Nov 2026: "month change karte h tab chota bda hota h").
+  const filled = [...Array(lead).fill(null), ...Array.from({ length: last(cur.y, cur.m) }, (_, i) => i + 1)];
+  const days = [...filled, ...Array(42 - filled.length).fill(null)];
   const y0 = cur.y - (cur.y % 12);
   const inRange = (v) => range && v >= range.from && v <= range.to;
   return (
@@ -3400,7 +3403,7 @@ function MoveCalendar({ range, onChange, busy, idle = "Last 6 months" }) {
             </>
           )}
           {level === "month" && (
-            <div className="grid grid-cols-4 gap-[0.5vh]">
+            <div className="grid grid-cols-4 gap-[0.5vh] content-start min-h-[19vh]">
               {MONTHS.map((name, m) => {
                 const f = iso(cur.y, m, 1);
                 return (
@@ -3422,7 +3425,7 @@ function MoveCalendar({ range, onChange, busy, idle = "Last 6 months" }) {
                     style={fy === v ? { background: "#0067c0", color: "#fff" } : { color: "var(--dx-t2)" }}>{label}</button>
                 ))}
               </div>
-              <div className="grid grid-cols-4 gap-[0.5vh]">
+              <div className="grid grid-cols-4 gap-[0.5vh] content-start min-h-[19vh]">
                 {Array.from({ length: 12 }, (_, i) => y0 + i).map((y) => {
                   const f = fy ? `${y}-04-01` : `${y}-01-01`;
                   const t = fy ? `${y + 1}-03-31` : `${y}-12-31`;
@@ -3440,7 +3443,7 @@ function MoveCalendar({ range, onChange, busy, idle = "Last 6 months" }) {
           )}
           <div className="mt-[0.8vh] flex items-center justify-between border-t border-[var(--dx-border)] pt-[0.6vh]">
             <button type="button" onClick={() => { onChange(null); setOpen(false); setStart(null); setLevel("day"); }}
-              className="rounded-md px-[0.9vh] py-[0.3vh] text-[1.2vh] font-semibold text-[var(--dx-t3)]">Reset (6 months)</button>
+              className="rounded-md px-[0.9vh] py-[0.3vh] text-[1.2vh] font-semibold text-[var(--dx-t3)]">Reset ({idle.toLowerCase()})</button>
             {level !== "day" && <button type="button" onClick={() => setLevel(level === "year" ? "month" : "day")}
               className="rounded-md px-[0.9vh] py-[0.3vh] text-[1.2vh] font-semibold text-[var(--dx-t3)]">Back</button>}
           </div>
