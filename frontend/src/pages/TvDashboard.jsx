@@ -2429,7 +2429,10 @@ function GroupCards({ items, share, moneyFirst, active, onPick, note }) {
       {/* The total as the page's headline, centred across the cards' width
           (28 Nov 2026: "1.76 ko jahan tak card h wahan tak bda kar de center
           me and niche card kar de taaki page k 75% to cover ho"). */}
-      <div className="flex-1 min-h-[14vh] flex flex-col items-center justify-center text-center py-[1vh]">
+      {/* Not stretched: the strip and cards follow right below it (28 Nov
+          2026: "patti and card thode uper kar ... niche khali jagah rh jaaye
+          to koi baat nhi"). */}
+      <div className="flex flex-col items-center justify-center text-center pt-[2.5vh] pb-[3vh]">
         {moneyFirst
           ? <span className="money-alert font-black tabular-nums inline-flex items-center gap-[1.4vh] leading-none" style={{ fontSize: "min(8vh, 5.5vw)" }}>
               <span aria-hidden="true" style={{ fontSize: "0.6em" }}>⚠</span>{fmtMoney(moneyTotal)}
