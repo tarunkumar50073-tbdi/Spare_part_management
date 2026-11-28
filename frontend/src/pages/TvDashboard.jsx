@@ -2412,9 +2412,10 @@ function GroupCards({ items, share, moneyFirst, active, onPick, note, alert = mo
     const p = (weight(it) / total) * 100;
     return p > 0 && p < 1 ? p.toFixed(1) : Math.round(p);
   };
-  // Few groups: each colour of the strip carries its own name and value right
-  // under it (28 Nov 2026: "patti par jo color h us color ki value usi color k
-  // niche aaye"). A sliver is drawn at least 15% wide so its label fits; the
+  // Few groups: each colour of the strip carries its own name right under it
+  // (28 Nov 2026: "patti par jo color h us color ki value usi color k niche
+  // aaye"; the value itself is on the card - "inke niche value likhne ki
+  // jarurat nhi h"). A sliver is drawn at least 15% wide so its label fits; the
   // true share is written on the card. Many groups: a wrapped legend instead.
   const few = items.length <= 6;
   const shown = few ? items.map((it) => Math.max((weight(it) / total) * 100, 15)) : items.map((it) => (weight(it) / total) * 100);
@@ -2455,7 +2456,6 @@ function GroupCards({ items, share, moneyFirst, active, onPick, note, alert = mo
             <div key={it.name} className="min-w-0 px-[0.3vh] text-center" style={{ width: widthOf(i) }}>
               <div className="mx-auto mb-[0.3vh] w-0 h-0" style={{ borderLeft: "0.7vh solid transparent", borderRight: "0.7vh solid transparent", borderBottom: `0.9vh solid ${it.color}` }} />
               <div className="text-[1.75vh] font-bold leading-tight line-clamp-2" style={{ color: it.color }}>{it.name}</div>
-              <div className="text-[1.9vh] font-extrabold text-[var(--dx-t1)] tabular-nums leading-tight whitespace-nowrap">{moneyFirst ? fmtMoney(it.money) : fmtInt(it.count)}</div>
             </div>
           ))}
         </div>
