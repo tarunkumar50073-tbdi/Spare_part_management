@@ -232,6 +232,21 @@ function BoardTip({ active, payload, label, fmt = fmtInt }) {
     </div>
   );
 }
+// One bar's figure, small (the movement graph): its colour, name and value.
+function BarTip({ active, payload, label, fmt = fmtInt }) {
+  if (!active || !payload?.length) return null;
+  const it = payload[0];
+  if (it?.value == null) return null;
+  const c = typeof it.fill === "string" && !it.fill.startsWith("url(") ? it.fill : it.color || "#60a5fa";
+  const name = String(it.name || "").split(" (")[0];
+  return (
+    <div style={{ transform: "translate(-50%, -100%)", background: "rgba(10,20,40,0.94)", borderRadius: 6, padding: "0.25vh 0.7vh", fontSize: "max(10px, 1.1vh)", lineHeight: 1.35, whiteSpace: "nowrap", pointerEvents: "none", boxShadow: "0 4px 12px rgba(0,0,0,0.35)" }}>
+      <span style={{ display: "inline-block", width: 7, height: 7, borderRadius: 2, background: c, marginRight: 5 }} />
+      <span style={{ color: "#b4c5e0" }}>{label || it.payload?.name} · {name} </span>
+      <b style={{ color: "#fff" }}>{fmt(it.value)}</b>
+    </div>
+  );
+}
 const monthLabel = (period) => {
   // "2026-09" -> "Sep"
   const [y, m] = (period || "").split("-");
@@ -1014,7 +1029,7 @@ export default function TvDashboard() {
   // Laid out like Critical (28 Nov 2026: "jis hisab se critical me dikha rkha
   // h usi hisab se excess me dikhe"): departments first, each with its ₹ tied
   // up, then every part.
-  const openExcess = () => openParts({ title: "Excess Parts", rows: byStatus("Above Maximum"), valueLabel: "Excess ₹", valueOf: excessOf, valueFmt: fmtMoney, chart: "byDept", deptNames: deptName, deptMoney: true });
+  const openExcess = () => openParts({ title: "Excess Parts", rows: byStatus("Above Maximum"), valueLabel: "Excess ₹", valueOf: excessOf, valueFmt: fmtMoney, qtyLabel: "Excess Qty", qtyOf: (r) => Math.max(0, (r.qty_on_hand || 0) - (r.max_stock_level || 0)), chart: "byDept", deptNames: deptName, deptMoney: true });
   const sectionName = useMemo(() => Object.fromEntries((sections || []).map((s) => [s.id, s.name])), [sections]);
   const deptName = useMemo(() => Object.fromEntries((sections || []).map((s) => [s.id, (s.group_name || "").trim() || s.name])), [sections]);
 
@@ -1101,6 +1116,10 @@ export default function TvDashboard() {
     enabled: Boolean(moveRange),
   });
   const moveMonthly = !moveRange || !moveQ.data;
+  // Where the movement graph's small tip sits: over the middle of the bar the
+  // cursor is on.
+  const [moveTip, setMoveTip] = useState(null);
+  const tipAt = (d) => { if (d && d.x != null) setMoveTip({ x: d.x + (d.width || 0) / 2, y: d.y - 4 }); };
   const moveChart = useMemo(() => (moveMonthly ? moveData
     : moveQ.data.points.map((p, i) => ({ name: p.label, in: p.in_value, out: p.out_value, use: p.use_value, i }))),
   [moveMonthly, moveData, moveQ.data]);
@@ -1897,13 +1916,15 @@ export default function TvDashboard() {
                             height={Math.round(tickPx * 1.7)} tick={{ fontSize: tickPx, fill: axisColor }} />}
                       <YAxis tick={{ fontSize: tickPx, fill: axisColor }} axisLine={false} tickLine={false} width={Math.round(tickPx * 2.2)}
                         tickFormatter={(v) => (v >= 1e5 ? `${Math.round(v / 1e5)}L` : v >= 1e3 ? `${Math.round(v / 1e3)}k` : Math.round(v))} />
-                      <Tooltip content={<BoardTip fmt={fmtMoney} />} cursor={{ fill: "var(--dx-track)" }} />
+                      <Tooltip shared={false} content={<BarTip fmt={fmtMoney} />} cursor={false}
+                        position={moveTip ? { x: moveTip.x, y: moveTip.y } : undefined} allowEscapeViewBox={{ x: true, y: true }}
+                        isAnimationActive={false} wrapperStyle={{ zIndex: 30 }} />
                       <Bar dataKey="in" name="Receipt (ERP GRN)" fill={STATUS.healthy} radius={[4, 4, 0, 0]} maxBarSize={tickPx * 2} isAnimationActive={false}
-                        cursor={moveMonthly ? "pointer" : undefined} onClick={moveMonthly ? onMoveBar("in") : undefined} activeBar={{ fillOpacity: 0.8, stroke: axisColor, strokeWidth: 1 }} minPointSize={tapSliver} />
+                        cursor={moveMonthly ? "pointer" : undefined} onClick={moveMonthly ? onMoveBar("in") : undefined} onMouseEnter={tipAt} onMouseLeave={() => setMoveTip(null)} activeBar={{ fillOpacity: 0.8, stroke: axisColor, strokeWidth: 1 }} minPointSize={tapSliver} />
                       <Bar dataKey="out" name="Issue" fill={STATUS.out} radius={[4, 4, 0, 0]} maxBarSize={tickPx * 2} isAnimationActive={false}
-                        cursor={moveMonthly ? "pointer" : undefined} onClick={moveMonthly ? onMoveBar("out") : undefined} activeBar={{ fillOpacity: 0.8, stroke: axisColor, strokeWidth: 1 }} minPointSize={tapSliver} />
+                        cursor={moveMonthly ? "pointer" : undefined} onClick={moveMonthly ? onMoveBar("out") : undefined} onMouseEnter={tipAt} onMouseLeave={() => setMoveTip(null)} activeBar={{ fillOpacity: 0.8, stroke: axisColor, strokeWidth: 1 }} minPointSize={tapSliver} />
                       <Bar dataKey="use" name="Consumption (issue − return)" fill={C.purple} radius={[4, 4, 0, 0]} maxBarSize={tickPx * 2} isAnimationActive={false}
-                        cursor={moveMonthly ? "pointer" : undefined} onClick={moveMonthly ? onMoveBar("use") : undefined} activeBar={{ fillOpacity: 0.8, stroke: axisColor, strokeWidth: 1 }} minPointSize={tapSliver} />
+                        cursor={moveMonthly ? "pointer" : undefined} onClick={moveMonthly ? onMoveBar("use") : undefined} onMouseEnter={tipAt} onMouseLeave={() => setMoveTip(null)} activeBar={{ fillOpacity: 0.8, stroke: axisColor, strokeWidth: 1 }} minPointSize={tapSliver} />
                     </BarChart>
                   </ResponsiveContainer>
                 </div>
@@ -2324,6 +2345,7 @@ function PartListView({ frame, onOpen, axis = "#64748b", grid = "#e2e8f0" }) {
   // The table always shows Stock; a 2nd value column only when the frame carries
   // a DIFFERENT measure (Value ₹, Short by, Excess by), never a duplicate "Stock".
   const showValue = Boolean(frame.valueLabel) && frame.valueLabel !== "Stock";
+  const lvl = (v) => (v == null ? "—" : fmtInt(v));
   // Tap a "Parts by category" bar to filter the list to that type (how many die
   // parts, how many sensors…). Cleared whenever the data reloads.
   const [pick, setPick] = useState(null);
@@ -2562,6 +2584,10 @@ function PartListView({ frame, onOpen, axis = "#64748b", grid = "#e2e8f0" }) {
             <tr className="text-left text-[1.2vh] uppercase tracking-wide text-[var(--dx-t4)] border-b border-[var(--dx-border)]">
               <th className="py-[0.7vh] pr-[1vh]">Part No.</th><th className="pr-[1vh]">Item Description</th>
               <th className="pr-[1vh] text-center">Stock</th>
+              <th className="pr-[1vh] text-center">Min</th>
+              <th className="pr-[1vh] text-center">Reorder</th>
+              <th className="pr-[1vh] text-center">Max</th>
+              {frame.qtyLabel && <th className="pr-[1vh] text-center">{frame.qtyLabel}</th>}
               {showValue && <th className="pr-[1vh] text-center">{frame.valueLabel}</th>}
               <th className="pr-[1vh]">{age ? "Pending since" : "Status"}</th>
             </tr>
@@ -2572,11 +2598,15 @@ function PartListView({ frame, onOpen, axis = "#64748b", grid = "#e2e8f0" }) {
                 <td className="py-[0.9vh] pr-[1vh] font-bold text-[var(--dx-t1)]">{r.part_no}</td>
                 <td className="pr-[1vh] text-[var(--dx-t2)] truncate max-w-[24vh]">{r.part_name}</td>
                 <td className="pr-[1vh] text-center">{fmtInt(r.qty_on_hand)}</td>
+                <td className="pr-[1vh] text-center text-[var(--dx-t3)]">{lvl(r.min_stock_level)}</td>
+                <td className="pr-[1vh] text-center text-[var(--dx-t3)]">{lvl(r.reorder_level)}</td>
+                <td className="pr-[1vh] text-center text-[var(--dx-t3)]">{lvl(r.max_stock_level)}</td>
+                {frame.qtyLabel && <td className="pr-[1vh] text-center font-semibold text-[var(--dx-t1)]">{fmtInt(frame.qtyOf(r))}</td>}
                 {showValue && <td className="pr-[1vh] text-center font-semibold text-[var(--dx-t1)]">{fmtV(valueOf(r))}</td>}
                 <td className="pr-[1vh] whitespace-nowrap">{age ? <AgeCell r={r} age={age} /> : <StatusPill status={r.status} />}</td>
               </tr>
             ))}
-            {!shown.length && <tr><td colSpan={showValue ? 5 : 4} className="py-[3vh] text-center text-[var(--dx-t4)] text-[1.6vh]">{pick ? `No ${pick} parts` : "No parts in this list"}</td></tr>}
+            {!shown.length && <tr><td colSpan={(showValue ? 8 : 7) + (frame.qtyLabel ? 1 : 0)} className="py-[3vh] text-center text-[var(--dx-t4)] text-[1.6vh]">{pick ? `No ${pick} parts` : "No parts in this list"}</td></tr>}
           </tbody>
         </table>
       </Card>
