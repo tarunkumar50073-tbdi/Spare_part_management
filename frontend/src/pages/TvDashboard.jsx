@@ -2632,7 +2632,7 @@ function HistTip({ active, payload }) {
       {p.type
         ? line(p.type, `${p.qty > 0 ? "+" : ""}${fmtInt(p.qty)}`, p.qty < 0 ? "#fb7185" : "#34d399")
         : line("No movement since", "—")}
-      {line(p.type ? "Balance after" : "In stock", fmtInt(p.bal))}
+      {line(p.type === "STOCK UPLOAD" ? "Stock set to" : p.type ? "Balance" : "In stock", fmtInt(p.bal))}
     </div>
   );
 }
@@ -2644,11 +2644,16 @@ function PartHistoryView({ frame, axis = "#64748b", grid = "#e2e8f0" }) {
   // Stock movements only: an installation entry in the part's history moves no
   // stock, so it is neither a "movement" here nor a point on the balance line.
   const hist = (frame.history || []).filter((h) => h.row_kind !== "installation");
+  // Only the first opening is the opening stock; a later "opening" row is a
+  // stock upload that set the stock to a new count (28 Nov 2026: "opening -1
+  // dikha rha" read as an issue) - named as such.
+  const firstOpen = hist.map((h) => h.txn_type).lastIndexOf("OPENING");
+  const typeName = (h, i) => (h.txn_type === "OPENING" && i !== firstOpen ? "STOCK UPLOAD" : h.txn_type);
   // Stock holds its level until the next movement — a step, never a slope
   // between two dates — and the last level runs on to today.
-  const chart = hist.slice().reverse().map((h) => ({
-    d: fmtDay(h.at || h.created_at), bal: Number(h.balance_after ?? 0), type: h.txn_type, qty: Number(h.qty_delta ?? 0),
-  }));
+  const chart = hist.map((h, i) => ({
+    d: fmtDay(h.at || h.created_at), bal: Number(h.balance_after ?? 0), type: typeName(h, i), qty: Number(h.qty_delta ?? 0),
+  })).reverse();
   if (chart.length && chart[chart.length - 1].d !== fmtDay(new Date().toISOString())) {
     chart.push({ d: "Today", bal: chart[chart.length - 1].bal, type: null });
   }
@@ -2740,7 +2745,7 @@ function PartHistoryView({ frame, axis = "#64748b", grid = "#e2e8f0" }) {
             {hist.map((h, i) => (
               <tr key={i}>
                 <td className="py-[0.7vh] pr-[1vh] text-[var(--dx-t3)] tabular-nums">{fmtDay(h.at || h.created_at)}</td>
-                <td className="pr-[1vh]"><span className="rounded px-[0.9vh] py-[0.2vh] text-[1.2vh] font-bold" style={typeStyle(h.txn_type)}>{h.txn_type}</span></td>
+                <td className="pr-[1vh]"><span className="rounded px-[0.9vh] py-[0.2vh] text-[1.2vh] font-bold" style={typeStyle(h.txn_type)}>{typeName(h, i)}</span></td>
                 {/* Signed both ways — a +1 shown without its −1 read as a wrong balance
                     ("add karke dikha rha h to less karke bhi dikha" — the store, 22 Oct 2026). */}
                 <td className="pr-[1vh] text-center font-bold tabular-nums"
