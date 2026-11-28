@@ -2395,13 +2395,18 @@ function GroupCards({ items, share, moneyFirst, active, onPick, note }) {
   const moneyTotal = items.reduce((sum, it) => sum + (Number(it.money) || 0), 0);
   return (
     <div className="h-full overflow-auto pr-[0.4vh] flex flex-col">
-      <div className="flex items-baseline gap-[1.2vh] mb-[0.8vh]">
+      {/* The total as the page's headline, centred across the cards' width
+          (28 Nov 2026: "1.76 ko jahan tak card h wahan tak bda kar de center
+          me and niche card kar de taaki page k 75% to cover ho"). */}
+      <div className="flex-1 min-h-[16vh] flex flex-col items-center justify-center text-center py-[1vh]">
         {moneyFirst
-          ? <span className="money-alert text-[4.2vh] font-black tabular-nums inline-flex items-center gap-[0.8vh] leading-none">
-              <span aria-hidden="true">⚠</span>{fmtMoney(moneyTotal)}
+          ? <span className="money-alert font-black tabular-nums inline-flex items-center gap-[1.4vh] leading-none" style={{ fontSize: "min(11vh, 7.5vw)" }}>
+              <span aria-hidden="true" style={{ fontSize: "0.6em" }}>⚠</span>{fmtMoney(moneyTotal)}
             </span>
-          : <span className="dx-radiant text-[4.2vh] font-black text-[var(--dx-t1)] tabular-nums leading-none">{fmtInt(parts)}</span>}
-        <span className="text-[1.8vh] font-semibold text-[var(--dx-t3)]">{moneyFirst ? `tied up · ${fmtInt(parts)} parts` : `parts in ${fmtInt(items.length)} groups`}</span>
+          : <span className="dx-radiant font-black text-[var(--dx-t1)] tabular-nums leading-none" style={{ fontSize: "min(11vh, 7.5vw)" }}>{fmtInt(parts)}</span>}
+        <span className="mt-[1vh] text-[2.2vh] font-semibold text-[var(--dx-t3)]">
+          {moneyFirst ? `tied up · ${fmtInt(parts)} parts` : `parts in ${fmtInt(items.length)} groups`}
+        </span>
       </div>
       <div className="flex h-[2.6vh] rounded-full overflow-hidden bg-[var(--dx-track)] mb-[0.9vh] mt-[0.6vh]">
         {items.map((it) => (
@@ -2421,12 +2426,12 @@ function GroupCards({ items, share, moneyFirst, active, onPick, note }) {
         ))}
       </div>
       {/* Compact cards (28 Nov 2026: "card thode chote kar"). */}
-      <div className="grid gap-[0.8vh] content-start" style={{ gridTemplateColumns: "repeat(auto-fill, minmax(16vh, 1fr))" }}>
+      <div className="grid gap-[1vh] content-start" style={{ gridTemplateColumns: "repeat(auto-fill, minmax(16vh, 1fr))", gridAutoRows: "minmax(14vh, auto)" }}>
         {items.map((it) => {
           const on = active === it.name;
           return (
             <button key={it.name} type="button" onClick={(e) => { e.stopPropagation(); onPick(it.name); }}
-              className={`text-left rounded-xl px-[1.1vh] py-[0.8vh] flex flex-col transition-colors hover:ring-1 hover:ring-[var(--dx-border)] ${on ? "ring-2" : ""}`}
+              className={`text-left rounded-xl px-[1.3vh] py-[1.1vh] flex flex-col justify-between transition-colors hover:ring-1 hover:ring-[var(--dx-border)] ${on ? "ring-2" : ""}`}
               style={{ background: "var(--dx-track)", borderTop: `0.45vh solid ${it.color}`, borderRadius: 0, ...(on ? { boxShadow: `inset 0 0 0 2px ${it.color}` } : {}) }}>
               <div className="text-[1.4vh] font-bold truncate" style={{ color: it.color }} title={it.name}>{it.name}</div>
               <div className="dx-radiant text-[2.2vh] font-extrabold text-[var(--dx-t1)] tabular-nums leading-tight">
