@@ -560,7 +560,11 @@ function DeptCell({ name, value, pct, color }) {
 // One band of the excess-aging card: how much of the money above max last came
 // in that long ago. The portrait wall card is half width, so it shows the short
 // label and drops the part count; landscape has room for both.
-const AGE_TONE = { "0-30": STATUS.healthy, "31-90": STATUS.below, "91+": STATUS.reorder, none: STATUS.out };
+// Five colours that never look alike, on the panel and in its drill (28 Nov
+// 2026: "ye color alag alag nhi dikh rhe"): green, yellow, orange, purple
+// (age unknown), and slate for discontinued stock.
+const AGE_TONE = { "0-30": "#16a34a", "31-90": "#eab308", "91+": "#f97316", none: "#7c3aed" };
+const DISC_TONE = "#475569";
 const AGE_SHORT = { "0-30": "0–30 d", "31-90": "31–90 d", "91+": "91+ d", none: "No inward" };
 function AgeRow({ b, max, since }) {
   const color = AGE_TONE[b.key] || C.muted;
@@ -1294,7 +1298,7 @@ export default function TvDashboard() {
   const openAgingAll = () => {
     const buckets = aging?.buckets || [];
     const nameOf = (key) => { const b = buckets.find((x) => x.key === key); return b ? (b.key === "none" && agingSince ? `No inward since ${agingSince}` : b.label) : "—"; };
-    const tone = { "0-30": STATUS.healthy, "31-90": C.amber, "91+": C.red, none: "#be123c" };
+    const tone = AGE_TONE;
     // The panel is "Excess & Discontinued": discontinued stock is tied-up money
     // too, so it is its own group here (28 Nov 2026: "discontinue parts nhi h").
     const DISC = "Discontinued";
@@ -1307,7 +1311,7 @@ export default function TvDashboard() {
       qtyLabel: "Tied-up Qty", valueLabel: "Tied-up ₹",
       groupOf: (r) => (r.discontinued ? DISC : nameOf(agingBands?.[r.part_id])),
       groupOrder: [...buckets.map((b) => nameOf(b.key)), DISC],
-      groupColor: (n) => (n === DISC ? "#64748b" : tone[(buckets.find((b) => nameOf(b.key) === n) || {}).key] || "#94a3b8"),
+      groupColor: (n) => (n === DISC ? DISC_TONE : tone[(buckets.find((b) => nameOf(b.key) === n) || {}).key] || "#94a3b8"),
       groupOpen: (n) => {
         if (n === DISC) return openDiscontinued(true);
         const b = buckets.find((x) => nameOf(x.key) === n);
