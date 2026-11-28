@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
   ResponsiveContainer, PieChart, Pie, Cell, ComposedChart, BarChart, Bar, Line, Area,
-  XAxis, YAxis, CartesianGrid, Tooltip, ReferenceLine, ReferenceArea,
+  XAxis, YAxis, CartesianGrid, Tooltip, ReferenceLine, ReferenceArea, LabelList,
 } from "recharts";
 import {
   Database, AlertTriangle, Boxes, ClipboardList,
@@ -2306,16 +2306,20 @@ function StatusPill({ status }) {
 // One card look for every figure in the drills (28 Nov 2026: "sabhi card kar
 // de check karke"): rounded, tinted with its colour, a colour edge, a soft
 // shadow. `small` for the compact part header.
-function TintCard({ color = "#64748b", label, value, sub, small = false }) {
+function TintCard({ color = "#64748b", label, value, sub, small = false, onClick, on = false }) {
+  const Tag = onClick ? "button" : "div";
   return (
-    <div className={`relative overflow-hidden ${small ? "rounded-[1.2vh] px-[1.4vh] py-[0.8vh]" : "rounded-[1.8vh] px-[1.8vh] py-[1.3vh]"}`}
+    <Tag type={onClick ? "button" : undefined}
+      onClick={onClick ? (e) => { e.stopPropagation(); onClick(); } : undefined}
+      className={`relative overflow-hidden text-left ${small ? "rounded-[1.2vh] px-[1.4vh] py-[0.8vh]" : "rounded-[1.8vh] px-[1.8vh] py-[1.3vh]"} ${onClick ? "cursor-pointer transition-transform duration-150 hover:-translate-y-[0.3vh]" : ""}`}
       style={{ background: `linear-gradient(135deg, ${color}1f 0%, ${color}08 55%, var(--dx-card, #fff) 100%)`,
-        border: `1px solid ${color}55`, boxShadow: `0 6px 18px ${color}1f` }}>
+        border: `1px solid ${color}55`, boxShadow: on ? `0 0 0 1.5px ${color}, 0 8px 22px ${color}33` : `0 6px 18px ${color}1f` }}>
       <span aria-hidden="true" className={`absolute left-0 top-0 bottom-0 ${small ? "w-[0.5vh]" : "w-[0.7vh]"}`} style={{ background: gradCss(color, 180) }} />
       <div className={`${small ? "text-[1.2vh]" : "text-[1.5vh]"} font-bold truncate`} style={{ color }}>{label}</div>
       <div className={`dx-radiant ${small ? "text-[2vh]" : "text-[2.9vh]"} font-extrabold tabular-nums text-[var(--dx-t1)] leading-tight whitespace-nowrap`}>{value}</div>
       {sub && <div className={`${small ? "text-[1.1vh]" : "text-[1.3vh]"} text-[var(--dx-t3)] truncate`}>{sub}</div>}
-    </div>
+      {onClick && <span className="absolute right-[1.2vh] top-[1vh] text-[1.3vh] font-bold" style={{ color }}>{on ? "Showing" : "›"}</span>}
+    </Tag>
   );
 }
 
@@ -3079,87 +3083,129 @@ function TxnListView({ frame, onOpen, axis = "#64748b", grid = "#e2e8f0" }) {
 }
 
 function ErpGapView({ frame, onOpen, axis = "#64748b", grid = "#e2e8f0" }) {
-  const rows = frame.rows || [];
+  const all = frame.rows || [];
   const s = frame.summary || {};
-  const top = rows.filter((r) => r.gap_qty != null && r.gap_qty !== 0)
-    .slice(0, 10).map((r) => ({ name: r.part_no, value: Math.round(Math.abs(r.gap_qty)) }));
+  // Cards first, and each one filters the list (28 Nov 2026: "card uper and
+  // graph niche ... card clickable nhi lag rhe").
+  const [pick, setPick] = useState(null);
   const chips = [
-    { k: "matched", label: "Matched", color: "#059669" },
-    { k: "short", label: "Short vs ERP", color: "#dc2626" },
-    { k: "excess", label: "Excess vs ERP", color: "#d97706" },
-    { k: "no_physical", label: "Not counted", color: "#64748b" },
-    { k: "not_synced", label: "Not in ERP snapshot", color: "#7c3aed" },
+    { k: "matched", st: "MATCH", label: "Matched", color: "#059669" },
+    { k: "short", st: "SHORT", label: "Short vs ERP", color: "#dc2626" },
+    { k: "excess", st: "EXCESS", label: "Excess vs ERP", color: "#d97706" },
+    { k: "no_physical", st: "NO_PHYSICAL", label: "Not counted", color: "#64748b" },
+    { k: "not_synced", st: "NOT_SYNCED", label: "Not in ERP snapshot", color: "#7c3aed" },
   ];
+  const rows = pick ? all.filter((r) => r.status === pick) : all;
+  // The biggest gaps either way: short to the left in red, excess to the
+  // right in amber, the figure at the bar's end.
+  const top = all.filter((r) => r.gap_qty != null && r.gap_qty !== 0)
+    .sort((a, b) => Math.abs(b.gap_qty) - Math.abs(a.gap_qty)).slice(0, 10)
+    .map((r) => ({ name: r.part_no, desc: r.part_name, value: Math.round(r.gap_qty) }));
+  const reach = Math.max(1, ...top.map((t) => Math.abs(t.value)));
   const statusStyle = (st) =>
     st === "MATCH" ? { background: "rgba(16,185,129,0.18)", color: "var(--pill-green)" }
       : st === "SHORT" ? { background: "rgba(244,63,94,0.16)", color: "var(--pill-red)" }
         : st === "EXCESS" ? { background: "rgba(245,158,11,0.18)", color: "var(--pill-amber)" }
           : { background: "rgba(148,163,184,0.18)", color: "var(--pill-slate)" };
+  const label = (chips.find((c) => c.st === pick) || {}).label;
   return (
-    <div className="grid grid-cols-1 xl:grid-cols-2 gap-[1.4vh] h-full">
-      <Card className="p-[1.6vh] flex flex-col">
-        <h3 className="dx-radiant mb-[1vh] text-[1.8vh] font-bold text-[var(--dx-t1)]">Biggest ERP vs App gaps</h3>
-        <div className="min-h-[30vh] flex-1">
-          {top.length ? (
-            <ResponsiveContainer width="100%" height="100%">
-              <BarChart layout="vertical" data={top} margin={{ left: 8, right: 24, top: 4, bottom: 4 }}>
-                <defs>
-                  <linearGradient id="dg-hcyan" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stopColor="#22d3ee" /><stop offset="1" stopColor="#0891b2" /></linearGradient>
-                </defs>
-                <CartesianGrid strokeDasharray="3 3" horizontal={false} stroke={grid} />
-                <XAxis type="number" tick={{ fontSize: 12, fill: axis }} />
-                <YAxis type="category" dataKey="name" width={92} tick={{ fontSize: 12, fill: axis }} />
-                <Tooltip content={<BoardTip />} cursor={{ fill: "var(--dx-track)" }} />
-                <Bar dataKey="value" fill="url(#dg-hcyan)" radius={[0, 6, 6, 0]} barSize={16} />
-              </BarChart>
-            </ResponsiveContainer>
-          ) : (
-            <div className="flex h-full items-center justify-center text-center text-[1.6vh] text-[var(--dx-t4)]">
-              {frame.error ? "Couldn't load the ERP comparison — close and tap the retry alert on the board"
-                : s.reconciled ? "No gaps — ERP matches physical on every part in both"
-                  : "No part has both an ERP figure and a count yet"}
-            </div>
-          )}
-        </div>
-        <div className="mt-[1.2vh] grid gap-[1vh]" style={{ gridTemplateColumns: "repeat(auto-fill, minmax(15vh, 1fr))" }}>
-          {s.accuracy_pct != null && <TintCard color="#047857" label="Accuracy" value={`${s.accuracy_pct}%`} sub="matched ÷ in both" />}
-          {chips.map((ch) => (
-            <TintCard key={ch.k} color={ch.color} label={ch.label} value={fmtInt(s[ch.k] ?? 0)} sub="parts" />
-          ))}
-        </div>
-      </Card>
-      <Card className="p-[1.6vh] overflow-auto">
-        <h3 className="dx-radiant mb-[1vh] text-[1.8vh] font-bold text-[var(--dx-t1)]">{rows.length} parts · tap a row for its history</h3>
-        <table className="w-full text-[1.45vh]">
-          <thead>
-            <tr className="text-left text-[1.2vh] uppercase tracking-wide text-[var(--dx-t4)] border-b border-[var(--dx-border)]">
-              <th className="py-[0.7vh] pr-[1vh]">Part No.</th><th className="pr-[1vh]">Item Description</th>
-              <th className="pr-[1vh] text-center">ERP</th><th className="pr-[1vh] text-center">Physical</th>
-              <th className="pr-[1vh] text-center">Gap</th><th className="pr-[1vh]">Status</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-[var(--dx-divide)]">
-            {rows.map((r) => (
-              <tr key={r.part_id} onClick={() => onOpen({ part_id: r.part_id, part_no: r.part_no, part_name: r.part_name, location: r.location })}
-                className="cursor-pointer transition-colors hover:bg-[var(--dx-track)]">
-                <td className="py-[0.9vh] pr-[1vh] font-bold text-[var(--dx-t1)]">{r.part_no}</td>
-                <td className="pr-[1vh] text-[var(--dx-t2)] truncate max-w-[22vh]">{r.part_name}</td>
-                <td className="pr-[1vh] text-center">{r.erp_qty == null ? "—" : fmtInt(r.erp_qty)}</td>
-                <td className="pr-[1vh] text-center">{r.physical_qty == null ? "—" : fmtInt(r.physical_qty)}</td>
-                <td className="pr-[1vh] text-center font-semibold" style={{ color: r.gap_qty > 0 ? "#d97706" : r.gap_qty < 0 ? "#dc2626" : "#059669" }}>
-                  {r.gap_qty == null ? "—" : `${r.gap_qty > 0 ? "+" : ""}${fmtInt(r.gap_qty)}`}
-                </td>
-                <td className="pr-[1vh]"><span className="rounded-full px-[1vh] py-[0.2vh] text-[1.2vh] font-bold" style={statusStyle(r.status)}>{r.status}</span></td>
-              </tr>
-            ))}
-            {!rows.length && (
-              <tr><td colSpan={6} className="py-[3vh] text-center text-[var(--dx-t4)] text-[1.6vh]">
-                {frame.error ? "Couldn't load the ERP comparison" : "No part has an ERP figure or a count yet"}
-              </td></tr>
+    <div className="flex flex-col gap-[1.4vh] h-full" onClick={pick ? () => setPick(null) : undefined}>
+      <div className="grid gap-[1.2vh]" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(17vh, 1fr))" }}>
+        {s.accuracy_pct != null && (
+          <TintCard color="#047857" label="Accuracy" value={`${s.accuracy_pct}%`} sub="matched ÷ in both" on={!pick}
+            onClick={() => setPick(null)} />
+        )}
+        {chips.map((ch) => (
+          <TintCard key={ch.k} color={ch.color} label={ch.label} value={fmtInt(s[ch.k] ?? 0)} sub="parts"
+            on={pick === ch.st} onClick={() => setPick((p) => (p === ch.st ? null : ch.st))} />
+        ))}
+      </div>
+      <div className="grid grid-cols-1 xl:grid-cols-2 gap-[1.4vh] flex-1 min-h-0">
+        <Card className="p-[1.6vh] flex flex-col">
+          <h3 className="dx-radiant mb-[0.4vh] text-[1.8vh] font-bold text-[var(--dx-t1)]">Biggest gaps — app stock vs ERP stock (qty)</h3>
+          <div className="flex gap-[2vh] mb-[0.8vh] text-[1.35vh] font-semibold">
+            <span style={{ color: "#dc2626" }}>◀ Short vs ERP</span>
+            <span style={{ color: "#d97706" }}>Excess vs ERP ▶</span>
+          </div>
+          <div className="min-h-[34vh] flex-1">
+            {top.length ? (
+              <ResponsiveContainer width="100%" height="100%">
+                <BarChart layout="vertical" data={top} margin={{ left: 70, right: 80, top: 4, bottom: 4 }}>
+                  <defs>
+                    <linearGradient id="eg-short" x1="1" y1="0" x2="0" y2="0"><stop offset="0" stopColor="#fb7185" /><stop offset="1" stopColor="#dc2626" /></linearGradient>
+                    <linearGradient id="eg-excess" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stopColor="#fcd34d" /><stop offset="1" stopColor="#d97706" /></linearGradient>
+                  </defs>
+                  <CartesianGrid strokeDasharray="3 3" horizontal={false} stroke={grid} />
+                  <XAxis type="number" domain={[-reach, reach]} tick={{ fontSize: 12, fill: axis }} tickFormatter={(v) => (v > 0 ? `+${v}` : v)} />
+                  <YAxis type="category" dataKey="name" width={96} tick={{ fontSize: 12, fill: axis, fontWeight: 600 }} />
+                  <ReferenceLine x={0} stroke={axis} />
+                  {/* No hover box: the figure is written at each bar's end (28 Nov
+                      2026: "ye lable cursior k piche piche ghumta h irritate karta h"). */}
+                  <Bar dataKey="value" radius={6} barSize={18} isAnimationActive={false}
+                    onClick={(d) => { const r = all.find((x) => x.part_no === (d?.name ?? d?.payload?.name)); if (r) onOpen({ part_id: r.part_id, part_no: r.part_no, part_name: r.part_name, location: r.location }); }}>
+                    {top.map((t) => <Cell key={t.name} cursor="pointer" fill={t.value < 0 ? "url(#eg-short)" : "url(#eg-excess)"} />)}
+                    <LabelList dataKey="value" content={({ x, y, width, height, value }) => {
+                      const neg = value < 0;
+                      const left = Math.min(x, x + width);
+                      const right = Math.max(x, x + width);
+                      return (
+                        <text x={neg ? left - 6 : right + 6} y={y + height / 2} dy={4} textAnchor={neg ? "end" : "start"}
+                          style={{ fontSize: 12, fontWeight: 700, fill: neg ? "#dc2626" : "#d97706" }}>
+                          {neg ? `${fmtInt(Math.abs(value))} short` : `${fmtInt(value)} excess`}
+                        </text>
+                      );
+                    }} />
+                  </Bar>
+                </BarChart>
+              </ResponsiveContainer>
+            ) : (
+              <div className="flex h-full items-center justify-center text-center text-[1.6vh] text-[var(--dx-t4)]">
+                {frame.error ? "Couldn't load the ERP comparison — close and tap the retry alert on the board"
+                  : s.reconciled ? "No gaps — ERP matches physical on every part in both"
+                    : "No part has both an ERP figure and a count yet"}
+              </div>
             )}
-          </tbody>
-        </table>
-      </Card>
+          </div>
+        </Card>
+        <Card className="p-[1.6vh] overflow-auto">
+          <h3 className="dx-radiant mb-[1vh] text-[1.8vh] font-bold text-[var(--dx-t1)] flex items-center gap-[1vh] flex-wrap">
+            <span>{pick ? `${fmtInt(rows.length)} × ${label}` : `${fmtInt(rows.length)} parts`} · tap a row for its history</span>
+            {pick && (
+              <button type="button" onClick={(e) => { e.stopPropagation(); setPick(null); }}
+                className="text-[1.2vh] px-[1vh] py-[0.3vh] rounded-full bg-[var(--dx-track)] text-[var(--dx-t4)] hover:text-[var(--dx-t1)]">✕ clear</button>
+            )}
+          </h3>
+          <table className="w-full text-[1.45vh]">
+            <thead>
+              <tr className="text-left text-[1.2vh] uppercase tracking-wide text-[var(--dx-t4)] border-b border-[var(--dx-border)]">
+                <th className="py-[0.7vh] pr-[1vh]">Part No.</th><th className="pr-[1vh]">Item Description</th>
+                <th className="pr-[1vh] text-center">ERP</th><th className="pr-[1vh] text-center">Physical</th>
+                <th className="pr-[1vh] text-center">Gap</th><th className="pr-[1vh]">Status</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-[var(--dx-divide)]">
+              {rows.map((r) => (
+                <tr key={r.part_id} onClick={(e) => { e.stopPropagation(); onOpen({ part_id: r.part_id, part_no: r.part_no, part_name: r.part_name, location: r.location }); }}
+                  className="cursor-pointer transition-colors hover:bg-[var(--dx-track)]">
+                  <td className="py-[0.9vh] pr-[1vh] font-bold text-[var(--dx-t1)]">{r.part_no}</td>
+                  <td className="pr-[1vh] text-[var(--dx-t2)] truncate max-w-[22vh]">{r.part_name}</td>
+                  <td className="pr-[1vh] text-center">{r.erp_qty == null ? "—" : fmtInt(r.erp_qty)}</td>
+                  <td className="pr-[1vh] text-center">{r.physical_qty == null ? "—" : fmtInt(r.physical_qty)}</td>
+                  <td className="pr-[1vh] text-center font-semibold" style={{ color: r.gap_qty > 0 ? "#d97706" : r.gap_qty < 0 ? "#dc2626" : "#059669" }}>
+                    {r.gap_qty == null ? "—" : `${r.gap_qty > 0 ? "+" : ""}${fmtInt(r.gap_qty)}`}
+                  </td>
+                  <td className="pr-[1vh]"><span className="rounded-full px-[1vh] py-[0.2vh] text-[1.2vh] font-bold" style={statusStyle(r.status)}>{r.status}</span></td>
+                </tr>
+              ))}
+              {!rows.length && (
+                <tr><td colSpan={6} className="py-[3vh] text-center text-[var(--dx-t4)] text-[1.6vh]">
+                  {frame.error ? "Couldn't load the ERP comparison" : "No parts here"}
+                </td></tr>
+              )}
+            </tbody>
+          </table>
+        </Card>
+      </div>
     </div>
   );
 }
