@@ -2878,14 +2878,29 @@ function PartHistoryView({ frame, axis = "#64748b", grid = "#e2e8f0" }) {
                 <CartesianGrid strokeDasharray="3 3" stroke={grid} vertical={false} />
                 <XAxis dataKey="d" tick={{ fontSize: 12, fill: axis }} />
                 <YAxis tick={{ fontSize: 12, fill: axis }} width={42} />
-                <Tooltip content={<HistTip />} cursor={{ fill: "var(--dx-track)" }} />
+                {/* The box sits on the point itself, not on the cursor (28 Nov 2026:
+                    "ye cursor chale na jahan data h wahan khule bas"): the hover
+                    only picks the point, the active dot draws the box beside it. */}
+                <Tooltip content={() => null} cursor={{ stroke: "var(--dx-border)" }} />
                 {part.max_stock_level != null && (
                   <ReferenceLine y={part.max_stock_level} stroke="#d97706" strokeDasharray="6 4" ifOverflow="extendDomain"
                     label={{ value: `Max ${part.max_stock_level}`, position: "right", fill: "#d97706", fontSize: 11, fontWeight: 700 }} />
                 )}
                 {/* The area only shades under the line: one "Balance" in the tooltip, not two. */}
                 <Area type="linear" dataKey="bal" stroke="none" fill="url(#dg-area)" tooltipType="none" />
-                <Line type="linear" dataKey="bal" name="Balance" stroke="#2563eb" strokeWidth={2.5} dot={{ r: 3, fill: "#2563eb" }} />
+                <Line type="linear" dataKey="bal" name="Balance" stroke="#2563eb" strokeWidth={2.5} dot={{ r: 3, fill: "#2563eb" }}
+                  activeDot={({ cx, cy, index, payload }) => {
+                    const leftSide = index > chart.length * 0.6;
+                    const w = 210, h = 74;
+                    return (
+                      <g>
+                        <circle cx={cx} cy={cy} r={6} fill="#2563eb" stroke="#fff" strokeWidth={2} />
+                        <foreignObject x={leftSide ? cx - w - 12 : cx + 12} y={Math.max(0, cy - h - 6)} width={w} height={h} style={{ overflow: "visible" }}>
+                          <HistTip active payload={[{ payload }]} />
+                        </foreignObject>
+                      </g>
+                    );
+                  }} />
               </ComposedChart>
             </ResponsiveContainer>
           ) : <div className="h-full flex items-center justify-center text-[var(--dx-t4)] text-[1.6vh]">{emptyText}</div>}
