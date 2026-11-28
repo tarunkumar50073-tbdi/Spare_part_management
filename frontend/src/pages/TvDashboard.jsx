@@ -2495,13 +2495,15 @@ function GroupCards({ items, share, moneyFirst, active, onPick, note, alert = mo
                 gridColumn: span(i),
                 background: `linear-gradient(135deg, ${it.color}1f 0%, ${it.color}08 55%, var(--dx-track) 100%)`,
                 border: `1px solid ${it.color}55`,
-                boxShadow: on ? `0 0 0 3px ${it.color}, 0 8px 22px ${it.color}33` : `0 6px 18px ${it.color}22`,
+                // The picked card: a thin ring and a "Showing" tag, not a heavy
+                // border (28 Nov 2026: "third wale card ki line bold h").
+                boxShadow: on ? `0 0 0 1.5px ${it.color}, 0 8px 22px ${it.color}33` : `0 6px 18px ${it.color}22`,
               }}>
               <span aria-hidden="true" className="absolute left-0 top-0 bottom-0 w-[0.7vh]" style={{ background: gradCss(it.color, 180) }} />
               <div className="flex items-start justify-between gap-[1vh]">
                 <div className="text-[2vh] font-bold leading-tight line-clamp-2" style={{ color: it.color }} title={it.name}>{it.name}</div>
-                <span className="shrink-0 rounded-full px-[1vh] py-[0.2vh] text-[1.5vh] font-bold tabular-nums" style={{ background: `${it.color}22`, color: it.color }}>
-                  {pctOf(it)}%
+                <span className="shrink-0 rounded-full px-[1vh] py-[0.2vh] text-[1.5vh] font-bold tabular-nums" style={on ? { background: it.color, color: "#fff" } : { background: `${it.color}22`, color: it.color }}>
+                  {on ? `Showing · ${pctOf(it)}%` : `${pctOf(it)}%`}
                 </span>
               </div>
               <div className="dx-radiant text-[3.8vh] font-extrabold text-[var(--dx-t1)] tabular-nums leading-tight">
