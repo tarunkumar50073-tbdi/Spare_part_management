@@ -460,6 +460,13 @@ function Kpi({ icon: Icon, title, short, value, extra, sub, subShort, color, sta
 // opens the list behind it in the board's drill — a pointer, a soft highlight
 // on hover, and Enter / Space like the KPI tiles. `hover` is the highlight: a
 // tint by default, a ring on a tile that is already tinted.
+// A figure tile: a button when it has a list of its own, a plain box when not.
+function TileBox({ onOpen, label, children }) {
+  const cls = "min-w-0 rounded-xl px-[0.9vh] py-[0.3vh] landscape:px-[1.3vh] flex flex-col justify-center";
+  if (!onOpen) return <div className={cls} style={{ background: "var(--dx-track)" }}>{children}</div>;
+  return <Tap onOpen={onOpen} label={label} hover="hover:ring-1 hover:ring-slate-400/60" className={cls} style={{ background: "var(--dx-track)" }}>{children}</Tap>;
+}
+
 function Tap({ onOpen, label, className = "", hover = "hover:bg-[var(--dx-track)]", style, children }) {
   const key = (e) => {
     if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onOpen?.(); }
@@ -1381,11 +1388,10 @@ export default function TvDashboard() {
   };
   const erpInBoth = () => erpRows.filter((r) => r.gap_qty != null);
   const erpOpen = {
-    "ERP Stock": () => openErpSlice("ERP vs App — ERP stock", erpInBoth(),
-      `${fmtInt(erpSum.reconciled)} parts have both an ERP figure and a count: ERP ${fmtInt(Math.round(erpSum.erp_units))} units against ${fmtInt(Math.round(erpSum.physical_units))} counted.`),
-    "App Stock": () => openErpSlice("ERP vs App — app stock", erpInBoth(),
-      `${fmtInt(erpSum.reconciled)} parts have both an ERP figure and a count: ${fmtInt(Math.round(erpSum.physical_units))} units counted against ERP ${fmtInt(Math.round(erpSum.erp_units))}.`),
-    "Match Accuracy": () => openErpSlice("ERP vs App — match accuracy", erpInBoth(),
+    // ERP Stock / App Stock are unit totals with no list of their own: they
+    // do not open (28 Nov 2026: "ya to tab par jo likha h wo hi dikhaye ya
+    // phir tab clickable na ho"); View Details has the whole comparison.
+    "Match Accuracy": () => openErpSlice("ERP vs App — matched parts", erpInBoth().filter((r) => r.status === "MATCH"),
       `${fmtInt(erpSum.matched)} of ${fmtInt(erpSum.reconciled)} parts in both match${erpSum.accuracy_pct != null ? ` (${erpSum.accuracy_pct}%)` : ""}.`),
     "With Gap": () => openErpSlice("ERP vs App — with gap", erpRows.filter((r) => r.status === "SHORT" || r.status === "EXCESS"),
       `${fmtInt(erpGapCount)} parts differ from ERP: ${fmtInt(erpSum.short)} short, ${fmtInt(erpSum.excess)} excess.`),
@@ -2029,13 +2035,12 @@ export default function TvDashboard() {
                 { label: "With Gap", value: erpSum.reconciled ? fmtInt(erpGapCount) : "—", sub: "short / excess vs snapshot", color: C.amber },
               ].map((s) => (
                 // Each tile opens the comparison list, cut to what it counts.
-                <Tap key={s.label} onOpen={erpOpen[s.label]} label={`${s.label}: ${s.value}. Open the list`} hover="hover:ring-1 hover:ring-slate-400/60"
-                  className="min-w-0 rounded-xl px-[0.9vh] py-[0.3vh] landscape:px-[1.3vh] flex flex-col justify-center" style={{ background: "var(--dx-track)" }}>
+                <TileBox key={s.label} onOpen={erpOpen[s.label]} label={`${s.label}: ${s.value}. Open the list`}>
                   <div className="text-[1.05vh] landscape:text-[1.25vh] leading-tight text-[var(--dx-t3)] truncate">{s.label}</div>
                   <div className="mt-[0.2vh] landscape:mt-[0.25vh] text-[1.8vh] landscape:text-[2.3vh] font-extrabold leading-none tabular-nums" style={{ color: s.color }}>{s.value}</div>
                   {/* the sub-line would only be cut off in the narrow wall tile */}
                   <div className="hidden landscape:block mt-[0.25vh] text-[1.1vh] leading-tight text-[var(--dx-t4)] truncate">{s.sub}</div>
-                </Tap>
+                </TileBox>
               ))}
             </div>
             <div className="hidden landscape:block mt-[0.5vh] text-[1.1vh] leading-tight text-[var(--dx-t4)] truncate">
@@ -3202,7 +3207,9 @@ function InventoryBoardCard({ className = "", onOpen }) {
         : !d ? <PanelState state="loading" h="8.8vh" />
           : !d.has_data ? <PanelState h="8.8vh" empty="No quarterly inventory planned yet" />
             : (
-              <Tap onOpen={() => onOpen(d)} label="Quarterly inventory. Open the details" className="rounded-xl landscape:flex-1">
+              // The four figures are not buttons: each would only open the same
+              // drill as View Details (28 Nov 2026: "tab clickable na ho").
+              <div className="rounded-xl landscape:flex-1">
                 <div className="grid grid-cols-2 gap-[0.5vh] h-full">
                   {[
                     { label: "Accuracy", value: invPct(acc), sub: `${fmtInt(s.matched_parts)} matched of ${fmtInt(s.counted_parts)} counted`, color: accColor },
@@ -3217,7 +3224,7 @@ function InventoryBoardCard({ className = "", onOpen }) {
                     </div>
                   ))}
                 </div>
-              </Tap>
+              </div>
             )}
     </Card>
   );
