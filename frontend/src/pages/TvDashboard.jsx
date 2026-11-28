@@ -519,61 +519,6 @@ function erpSummary(list) {
   };
 }
 
-// Stock Health as ONE gauge (28 Nov 2026: "health wala ek hi bna de"): the
-// four bands as coloured parts of one half ring, adding to 100% of the
-// counted parts, Healthy % in the middle, and a legend beside it - each line
-// opens the parts in that band, as the four gauges did.
-function HealthGauge({ bands, total, w = "13vh" }) {
-  const GAP = bands.filter((b) => b.n > 0).length > 1 ? 1.2 : 0;
-  let at = 0;
-  const parts = bands.map((b) => {
-    const len = total ? (b.n / total) * 100 : 0;
-    const seg = { ...b, start: at, len: Math.max(0, len - GAP) };
-    at += len;
-    return seg;
-  });
-  const healthy = bands[0];
-  const pct = (n) => (total ? Math.round((n / total) * 100) : 0);
-  return (
-    <div className="flex items-center justify-center gap-[1.4vh] landscape:gap-[0.9vh] min-w-0 w-full">
-      <svg viewBox="0 0 120 68" className="shrink-0" style={{ width: w }} role="img"
-        aria-label={bands.map((b) => `${b.label} ${pct(b.n)}%`).join(", ")}>
-        <defs>
-          {parts.map((b) => {
-            const g = GRAD[b.color] || [b.color, b.color];
-            return (
-              <linearGradient key={b.label} id={`hg-${b.label}`} x1="0" y1="0" x2="1" y2="0">
-                <stop offset="0" stopColor={g[0]} /><stop offset="1" stopColor={g[1]} />
-              </linearGradient>
-            );
-          })}
-        </defs>
-        <path d="M12 60 A48 48 0 0 1 108 60" fill="none" style={{ stroke: "var(--dx-gauge)" }} strokeWidth="13" pathLength="100" />
-        {parts.map((b) => b.len > 0 && (
-          <path key={b.label} d="M12 60 A48 48 0 0 1 108 60" fill="none" stroke={`url(#hg-${b.label})`} strokeWidth="13"
-            pathLength="100" strokeDasharray={`${b.len} 100`} strokeDashoffset={-b.start}
-            style={{ filter: `drop-shadow(0 2px 3px ${b.color}55)` }} />
-        ))}
-        <text x="60" y="50" textAnchor="middle" fontSize="24" fontWeight="800" style={{ fill: "var(--dx-t1)" }}>{pct(healthy.n)}%</text>
-        <text x="60" y="64" textAnchor="middle" fontSize="10" fontWeight="700" style={{ fill: healthy.color }}>Healthy</text>
-      </svg>
-      <div className="min-w-0 flex flex-col gap-[0.15vh]">
-        {bands.map((b) => (
-          <Tap key={b.label} className="min-w-0 rounded-md px-[0.4vh] py-[0.1vh]" onOpen={b.open}
-            label={`${b.label}: ${fmtInt(b.n)} parts. Open the list`}>
-            <div className="flex items-center gap-[0.6vh] text-[1.25vh] landscape:text-[1.3vh] leading-tight whitespace-nowrap">
-              <span className="w-[1vh] h-[1vh] rounded-full inline-block shrink-0" style={{ background: b.color }} />
-              <span className="font-bold w-[5.6vh] landscape:w-[5.2vh]" style={{ color: b.color }}>{b.label}</span>
-              <span className="font-extrabold tabular-nums w-[3.6vh] text-right text-[var(--dx-t1)]">{pct(b.n)}%</span>
-              <span className="tabular-nums text-[var(--dx-t3)] w-[4.4vh] text-right">{fmtInt(b.n)}</span>
-            </div>
-          </Tap>
-        ))}
-      </div>
-    </div>
-  );
-}
-
 function DeptBar({ name, value, pct, color }) {
   return (
     <div className="flex items-center gap-[1vh]">
@@ -1029,6 +974,12 @@ export default function TvDashboard() {
   // Laid out like Critical (28 Nov 2026: "jis hisab se critical me dikha rkha
   // h usi hisab se excess me dikhe"): departments first, each with its ₹ tied
   // up, then every part.
+  const healthBands = [
+    { name: "Healthy", value: healthy, color: STATUS.healthy, open: () => openHealthy() },
+    { name: "Reorder", value: reorderN, color: STATUS.reorder, open: () => openReorder() },
+    { name: "Critical", value: critical, color: C.red, open: () => openCritical() },
+    { name: "Excess", value: excess, color: STATUS.above, open: () => openExcess() },
+  ].filter((b) => b.value > 0);
   const openExcess = () => openParts({ title: "Excess Parts", rows: byStatus("Above Maximum"), valueLabel: "Excess ₹", valueOf: excessOf, valueFmt: fmtMoney, qtyLabel: "Excess Qty", qtyOf: (r) => Math.max(0, (r.qty_on_hand || 0) - (r.max_stock_level || 0)), chart: "byDept", deptNames: deptName, deptMoney: true });
   const sectionName = useMemo(() => Object.fromEntries((sections || []).map((s) => [s.id, s.name])), [sections]);
   const deptName = useMemo(() => Object.fromEntries((sections || []).map((s) => [s.id, (s.group_name || "").trim() || s.name])), [sections]);
@@ -1501,7 +1452,7 @@ export default function TvDashboard() {
   const tickPx = Math.max(11, Math.round((typeof window !== "undefined" ? window.innerHeight : 800) * 0.0125));
 
   return (
-    <div className="min-h-screen w-full flex flex-col gap-[0.5vh] p-[0.7vh] text-[var(--dx-t2)] transition-colors duration-300 [--dx-donut:8.4vh] landscape:[--dx-donut:12vh] [--dx-health-w:min(11vh,30vw)] landscape:[--dx-health-w:min(10vh,6.5vw)]" style={{ ...themeVars, background: "var(--dx-board)" }}>
+    <div className="min-h-screen w-full flex flex-col gap-[0.5vh] p-[0.7vh] text-[var(--dx-t2)] transition-colors duration-300 [--dx-donut:8.4vh] landscape:[--dx-donut:12vh]" style={{ ...themeVars, background: "var(--dx-board)" }}>
 
       {/* ---------- header ---------- */}
       <div className={`shrink-0 rounded-2xl px-[1.4vh] py-[0.4vh] landscape:py-[0.7vh] overflow-hidden relative ${isDay ? "text-slate-900" : "text-white"}`}
@@ -1726,24 +1677,42 @@ export default function TvDashboard() {
       <SectionBar className="landscape:order-11" title="Management Action" hint="What is wrong · how much money · who must act · latest movements" tone="var(--pill-red)" />
 
       {/* ---------- stock health ---------- */}
+      {/* The same donut, hub and legend as Stock Value by Section and Stock by
+          Category beside it (28 Nov 2026: "ye tino 1 jaise hi kar de"). Shares of
+          the COUNTED parts, all four bands, so they add to 100% - a part nobody
+          has counted has no status to judge, and says so. */}
         <Card className="min-w-0 p-[0.7vh] order-1 col-span-2 landscape:col-span-1 landscape:order-2">
-          <PanelHead icon={HeartMini} color={C.green} title="Stock Health"
-            note={ovState === "ok" && healthBase ? `Share of ${fmtInt(healthBase)} counted parts${discontinuedN ? ` · ${fmtInt(discontinuedN)} discontinued apart` : ""}` : undefined} />
-          {/* Shares of the COUNTED parts, all four bands, so they add to 100% —
-              a part nobody has counted has no status to judge, and says so. */}
-          {ovState !== "ok" ? <PanelState state={ovState} onRetry={reload} h="7vh" />
-            : !healthBase ? <PanelState empty="No part counted yet — stock health needs a physical count" h="7vh" />
+          <PanelHead tight icon={HeartMini} color={C.green} title="Stock Health" />
+          {ovState !== "ok" ? <PanelState state={ovState} onRetry={reload} h="var(--dx-donut)" />
+            : !healthBase ? <PanelState empty="No part counted yet — stock health needs a physical count" h="var(--dx-donut)" />
               : (
-                <>
-                  <div className="flex items-center justify-center pt-[0.3vh]">
-                    <HealthGauge w="var(--dx-health-w)" total={healthBase} bands={[
-                      { label: "Healthy", n: healthy, color: STATUS.healthy, open: openHealthy },
-                      { label: "Reorder", n: reorderN, color: STATUS.reorder, open: openReorder },
-                      { label: "Critical", n: critical, color: C.red, open: openCritical },
-                      { label: "Excess", n: excess, color: STATUS.above, open: openExcess },
-                    ]} />
+                <div className="flex items-center gap-[1vh]">
+                  <div className="w-[var(--dx-donut)] h-[var(--dx-donut)] relative shrink-0" style={{ filter: "drop-shadow(0 8px 14px rgba(20,120,80,0.22))" }}>
+                    <ResponsiveContainer width="100%" height="100%">
+                      <PieChart>
+                        <defs>
+                          {healthBands.map((c, i) => {
+                            const g = GRAD[c.color] || [c.color, c.color];
+                            return (
+                              <linearGradient key={i} id={`hlg-${i}`} x1="0" y1="0" x2="1" y2="1">
+                                <stop offset="0" stopColor={g[0]} /><stop offset="1" stopColor={g[1]} />
+                              </linearGradient>
+                            );
+                          })}
+                        </defs>
+                        <Pie data={healthBands} dataKey="value" nameKey="name" innerRadius="55%" outerRadius="92%"
+                          paddingAngle={1} stroke="none" isAnimationActive={false}
+                          onClick={(s) => healthBands.find((h) => h.name === (s?.name ?? s?.payload?.name))?.open()}>
+                          {healthBands.map((c, i) => <Cell key={i} fill={`url(#hlg-${i})`} cursor="pointer" />)}
+                        </Pie>
+                      </PieChart>
+                    </ResponsiveContainer>
+                    <DonutHub value={`${Math.round((healthy / healthBase) * 100)}%`} label="Healthy" size="calc(var(--dx-donut) * 0.14)" />
                   </div>
-                </>
+                  <DonutLegend note={`Share of ${fmtInt(healthBase)} counted parts${discontinuedN ? ` · ${fmtInt(discontinuedN)} discontinued apart` : ""}`}
+                    items={healthBands.map((c) => ({ key: c.name, name: c.name, color: c.color,
+                      value: `${fmtInt(c.value)} · ${Math.round((c.value / healthBase) * 100)}%`, onClick: c.open }))} />
+                </div>
               )}
         </Card>
 
@@ -1810,7 +1779,7 @@ export default function TvDashboard() {
               </ResponsiveContainer>
               <DonutHub value={fmtInt(rows.length)} label="Total Parts" size="calc(var(--dx-donut) * 0.12)" />
             </div>
-            <DonutLegend empty="No parts in this section"
+            <DonutLegend empty="No parts in this section" note="Tap a category for its parts"
               items={cats.map((c) => ({ key: c.name, name: c.name, color: c.color, value: fmtInt(c.value), onClick: () => openCat(c.name) }))} />
           </div>
           )}
