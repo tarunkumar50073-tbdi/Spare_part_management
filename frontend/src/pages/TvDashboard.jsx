@@ -966,8 +966,10 @@ export default function TvDashboard() {
   // Department first, then its parts (18 Nov 2026: "kis dept k itne phir dept
   // par click kare tab dikhe kon kon se"). Department = the section's group
   // (Press + General Tool Room -> Tool Room) or the section.
-  const openCritical = () => openParts({ title: "Critical Parts", rows: byStatus("Out of Stock", "Below Minimum"), valueLabel: "Short by", valueOf: shortBy, chart: "byDept", deptNames: deptName });
-  const openReorder = () => openParts({ title: "Reorder", rows: byStatus("Reorder"), valueLabel: "Stock", valueOf: (r) => r.qty_on_hand });
+  const openCritical = () => openParts({ title: "Critical Parts", rows: byStatus("Out of Stock", "Below Minimum"), valueLabel: "Short by", valueOf: shortBy, chart: "byDept", deptNames: deptName, deptCritical: true });
+  // Healthy and Reorder by department too (28 Nov 2026: "healty and reorder
+  // part bhi dept wise kar de"), as Critical and Excess.
+  const openReorder = () => openParts({ title: "Reorder Parts", rows: byStatus("Reorder"), valueLabel: "Stock", valueOf: (r) => r.qty_on_hand, chart: "byDept", deptNames: deptName });
   // A Top 10 only where the list's question is money — Excess ₹ and Stock
   // Value (`top10`); a short / reorder / healthy list is the list alone (the
   // store's chart rule, 17 Oct 2026).
@@ -1218,7 +1220,7 @@ export default function TvDashboard() {
   // that does nothing (which reads as a broken board).
   const openNoList = (title, note) => openStack({ kind: "txnList", title, rows: [], note });
   // Stock health: the parts in that status, off the same rows the gauges count.
-  const openHealthy = () => openParts({ title: "Healthy Parts", rows: byStatus("Healthy"), valueLabel: "Stock", valueOf: (r) => r.qty_on_hand });
+  const openHealthy = () => openParts({ title: "Healthy Parts", rows: byStatus("Healthy"), valueLabel: "Stock", valueOf: (r) => r.qty_on_hand, chart: "byDept", deptNames: deptName });
   // Excess aging: the excess parts of a band, by the server's own band of each
   // part (excess_aging.part_buckets) — exactly the parts the band counts.
   const agingBands = asObj(aging?.part_buckets);
@@ -2372,6 +2374,7 @@ function PartListView({ frame, onOpen, axis = "#64748b", grid = "#e2e8f0" }) {
       const d = deptOf(r);
       const e = by[d] || (by[d] = { name: d, value: 0, out: 0, below: 0, money: 0 });
       e.value += 1;
+      e.stockValue = (e.stockValue || 0) + (Number(r.stock_value) || 0);
       if (frame.deptMoney) e.money += Number(frame.valueOf?.(r)) || 0;
       else if (r.status === "Out of Stock") e.out += 1; else e.below += 1;
     });
@@ -2431,7 +2434,9 @@ function PartListView({ frame, onOpen, axis = "#64748b", grid = "#e2e8f0" }) {
                     <span className="ml-[2.6vh] mt-[0.3vh] block text-[1.25vh] text-[var(--dx-t3)]">
                       {frame.deptMoney
                         ? <span style={{ color: "var(--pill-blue)" }}>{(frame.valueFmt || fmtInt)(c.money)} tied up above maximum</span>
-                        : <><span style={{ color: "var(--pill-red)" }}>{fmtInt(c.out)} out of stock</span> · <span style={{ color: "var(--pill-amber)" }}>{fmtInt(c.below)} below minimum</span></>}
+                        : frame.deptCritical
+                          ? <><span style={{ color: "var(--pill-red)" }}>{fmtInt(c.out)} out of stock</span> · <span style={{ color: "var(--pill-amber)" }}>{fmtInt(c.below)} below minimum</span></>
+                          : <span>{fmtMoney(c.stockValue)} stock value</span>}
                     </span>
                   </button>
                 );
