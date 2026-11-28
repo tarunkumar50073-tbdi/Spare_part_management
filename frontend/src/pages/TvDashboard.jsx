@@ -2818,7 +2818,7 @@ function FlowDetailView({ frame, onOpen }) {
           <thead>
             <tr className="text-left text-[1.2vh] uppercase tracking-wide text-[var(--dx-t4)] border-b border-[var(--dx-border)]">
               <th className="py-[0.7vh] pr-[1vh]">Part No.</th><th className="pr-[1vh]">Item Description</th><th className="pr-[1vh]">UOM</th>
-              {tab === "receipt" && <th className="pr-[1vh] text-center">GRNs</th>}
+              {tab === "receipt" && <th className="pr-[1vh]">GRN No. · Date · Qty · Supplier</th>}
               {tab === "issue" && <th className="pr-[1vh] text-center">Issues</th>}
               {tab === "consumption" && <><th className="pr-[1vh] text-center">Qty Issued</th><th className="pr-[1vh] text-center">Qty Returned</th></>}
               <th className="pr-[1vh] text-center">{tab === "consumption" ? "Consumed Qty" : "Qty"}</th>
@@ -2832,7 +2832,16 @@ function FlowDetailView({ frame, onOpen }) {
                 <td className="py-[0.8vh] pr-[1vh] font-bold text-[var(--dx-t1)]">{r.part_no}</td>
                 <td className="pr-[1vh] text-[var(--dx-t2)] truncate max-w-[26vh]">{r.item_description}</td>
                 <td className="pr-[1vh] text-[var(--dx-t3)]">{r.uom}</td>
-                {tab === "receipt" && <td className="pr-[1vh] text-center">{fmtInt(r.grn_count)}</td>}
+                {tab === "receipt" && (
+                  <td className="py-[0.5vh] pr-[1vh] align-top">
+                    {(r.grns || []).map((g) => (
+                      <div key={g.grn_no || g.grn_date} className="leading-tight whitespace-nowrap" title={g.ven_name || undefined}>
+                        <span className="font-semibold text-[var(--dx-t1)]">{g.grn_no || "—"}</span>
+                        <span className="text-[1.25vh] text-[var(--dx-t3)]"> · {g.grn_date ? fmtIsoDay(g.grn_date) : "—"} · {fmtInt(g.qty)}{g.ven_name ? ` · ${g.ven_name.length > 28 ? `${g.ven_name.slice(0, 27)}…` : g.ven_name}` : ""}</span>
+                      </div>
+                    ))}
+                  </td>
+                )}
                 {tab === "issue" && <td className="pr-[1vh] text-center">{fmtInt(r.lines)}</td>}
                 {tab === "consumption" && <><td className="pr-[1vh] text-center">{qty(r.issued_qty)}</td><td className="pr-[1vh] text-center">{qty(r.returned_qty)}</td></>}
                 <td className="pr-[1vh] text-center font-semibold text-[var(--dx-t1)]">{qty(r.qty)}</td>

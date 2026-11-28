@@ -857,11 +857,15 @@ class SpareManagementService:
         rec = {}
         for r, p in (db.session.query(R, Part).select_from(Part).join(R, R.item_cd == Part.part_no)
                      .filter(Part.store_code == store_code, R.grn_date >= first, R.grn_date <= last, *scope)):
-            e = rec.setdefault(p.id, {**part_row(p), "qty": 0.0, "lines": 0, "grns": set()})
+            e = rec.setdefault(p.id, {**part_row(p), "qty": 0.0, "lines": 0, "grns": {}})
             e["qty"] += float(r.receipt_qty or 0)
             e["lines"] += 1
-            if r.grn_no:
-                e["grns"].add(r.grn_no)
+            # Each GRN by its number, with its date, supplier and qty (the
+            # store, 28 Nov 2026: "grn to dikha nhi rha").
+            g = e["grns"].setdefault(r.grn_no or "—", {
+                "grn_no": r.grn_no, "grn_date": r.grn_date.isoformat() if r.grn_date else None,
+                "ven_name": r.ven_name or r.ven_cd, "qty": 0.0})
+            g["qty"] = round(g["qty"] + float(r.receipt_qty or 0), 2)
         # Issue and return: the app's ledger on the plant clock, as the red / purple bars.
         start = datetime.combine(first, datetime.min.time()) - offset
         end = datetime.combine(last + timedelta(days=1), datetime.min.time()) - offset
@@ -881,7 +885,9 @@ class SpareManagementService:
 
         receipt = []
         for e in rec.values():
-            e["grn_count"] = len(e.pop("grns"))
+            grns = sorted(e.pop("grns").values(), key=lambda g: g["grn_date"] or "", reverse=True)
+            e["grns"] = grns
+            e["grn_count"] = len(grns)
             receipt.append(valued(e))
         issue = [valued(e) for e in iss.values()]
         use = []
