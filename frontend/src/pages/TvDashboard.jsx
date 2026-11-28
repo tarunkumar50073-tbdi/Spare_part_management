@@ -1031,7 +1031,7 @@ export default function TvDashboard() {
   // Discontinued parts are a line of the excess panel (their own panel gave
   // way to the value trend on 24 Oct 2026).
   const discRow = rowsState === "ok" && disc.all.length > 0;
-  const openDiscontinued = () => openParts({ title: "Discontinued Stock", rows: disc.held, valueLabel: "Value", valueOf: (r) => r.stock_value, valueFmt: fmtMoney, top10: true });
+  const openDiscontinued = (push) => openParts({ title: "Discontinued Stock", rows: disc.held, valueLabel: "Value", valueOf: (r) => r.stock_value, valueFmt: fmtMoney, top10: true }, push);
   const cats = useMemo(() => {
     const by = {};
     rows.forEach((r) => { const c = r.sub_category || "Others"; by[c] = (by[c] || 0) + 1; });
@@ -1273,12 +1273,14 @@ export default function TvDashboard() {
     // din se pending" (the store, 22 Oct 2026) — and the longest waits come first.
     const ageOf = (r) => agingAges?.[r.part_id] || {};
     const waited = (r) => (r.age_days == null ? Infinity : r.age_days);
-    const list = rows.filter((r) => want.has(agingBands[r.part_id]))
+    const picked = rows.filter((r) => want.has(agingBands[r.part_id]));
+    const have = new Set(picked.map((r) => r.part_id));
+    const list = [...picked, ...((chartOpts && chartOpts.extraRows) || []).filter((r) => !have.has(r.part_id))]
       .map((r) => ({ ...r, age_days: ageOf(r).days ?? null, last_inward: ageOf(r).last_inward ?? null }))
       .sort((a, b) => (waited(b) - waited(a)) || (excessOf(b) - excessOf(a)));
     return openParts({ title, rows: list, valueLabel: "Excess ₹", valueOf: excessOf, valueFmt: fmtMoney, top10: !chartOpts,
       qtyLabel: "Excess Qty", qtyOf: (r) => Math.max(0, (r.qty_on_hand || 0) - (r.max_stock_level || 0)),
-      ageCol: agingAges ? { horizonDays: aging?.horizon_days, since: agingSince } : null, ...(chartOpts || {}) }, push);
+      ageCol: agingAges ? { horizonDays: aging?.horizon_days, since: agingSince } : null, ...(chartOpts || {}), extraRows: undefined }, push);
   };
   // All excess parts, grouped on the left by how long they have waited, each
   // band with its parts and ₹ tied up (28 Nov 2026: "tied up me view detail me
@@ -1287,11 +1289,24 @@ export default function TvDashboard() {
     const buckets = aging?.buckets || [];
     const nameOf = (key) => { const b = buckets.find((x) => x.key === key); return b ? (b.key === "none" && agingSince ? `No inward since ${agingSince}` : b.label) : "—"; };
     const tone = { "0-30": STATUS.healthy, "31-90": C.amber, "91+": C.red, none: "#be123c" };
-    return openAgeBands(buckets.map((b) => b.key), "Excess Aging — all excess parts", false, {
+    // The panel is "Excess & Discontinued": discontinued stock is tied-up money
+    // too, so it is its own group here (28 Nov 2026: "discontinue parts nhi h").
+    const DISC = "Discontinued";
+    return openAgeBands(buckets.map((b) => b.key), "Tied-up ₹ — excess & discontinued parts", false, {
       chart: "byType", chartTitle: "Pending since (last ERP inward)", allGroups: true, groupMoney: true,
-      groupOf: (r) => nameOf(agingBands?.[r.part_id]), groupOrder: buckets.map((b) => nameOf(b.key)),
-      groupColor: (n) => tone[(buckets.find((b) => nameOf(b.key) === n) || {}).key] || "#94a3b8",
-      groupOpen: (n) => { const b = buckets.find((x) => nameOf(x.key) === n); if (b) openAgeBands([b.key], ageTitle(b), true); },
+      extraRows: disc.held,
+      // A discontinued part's whole stock is tied up, not just what is above max.
+      valueOf: (r) => (r.discontinued ? Number(r.stock_value) || 0 : excessOf(r)),
+      qtyOf: (r) => (r.discontinued ? r.qty_on_hand || 0 : Math.max(0, (r.qty_on_hand || 0) - (r.max_stock_level || 0))),
+      qtyLabel: "Tied-up Qty", valueLabel: "Tied-up ₹",
+      groupOf: (r) => (r.discontinued ? DISC : nameOf(agingBands?.[r.part_id])),
+      groupOrder: [...buckets.map((b) => nameOf(b.key)), DISC],
+      groupColor: (n) => (n === DISC ? "#64748b" : tone[(buckets.find((b) => nameOf(b.key) === n) || {}).key] || "#94a3b8"),
+      groupOpen: (n) => {
+        if (n === DISC) return openDiscontinued(true);
+        const b = buckets.find((x) => nameOf(x.key) === n);
+        return b ? openAgeBands([b.key], ageTitle(b), true) : undefined;
+      },
     });
   };
   // The management block's lists (in / out of a month, a department's
@@ -2659,7 +2674,7 @@ function PartListView({ frame, onOpen, axis = "#64748b", grid = "#e2e8f0" }) {
                 <td className="pr-[1vh] text-center text-[var(--dx-t3)]">{lvl(r.reorder_level)}</td>
                 <td className="pr-[1vh] text-center text-[var(--dx-t3)]">{lvl(r.max_stock_level)}</td>
                 {frame.qtyLabel && <td className="pr-[1vh] text-center font-semibold text-[var(--dx-t1)]">{fmtInt(frame.qtyOf(r))}</td>}
-                {showValue && <td className="pr-[1vh] text-center font-semibold text-[var(--dx-t1)]">{fmtV(valueOf(r))}</td>}
+                {showValue && <td className="pr-[1vh] text-center font-semibold text-[var(--dx-t1)] whitespace-nowrap">{fmtV(valueOf(r))}</td>}
                 <td className="pr-[1vh] whitespace-nowrap">{age ? <AgeCell r={r} age={age} /> : <StatusPill status={r.status} />}</td>
               </tr>
             ))}
