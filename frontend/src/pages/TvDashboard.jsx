@@ -2947,24 +2947,33 @@ function FlowDetailView({ frame, onOpen }) {
   if (frame.error || !d) return <Card className="p-[1.6vh]"><PanelState state="error" h="30vh" /></Card>;
   return (
     <div className="flex flex-col gap-[1.4vh] h-full">
-      <div className="grid grid-cols-3 gap-[1.2vh]">
+      <div className="grid grid-cols-3 gap-[1.6vh]">
         {FLOW_TABS.map((x) => {
           const v = d[x.key] || {};
           const on = x.key === tab;
+          // The same rounded, tinted cards as the other drills (28 Nov 2026:
+          // "ye card bhi waise hi kar diye na").
           return (
-            <Card key={x.key} className="p-0">
-              <button type="button" onClick={() => setTab(x.key)}
-                className={`w-full text-left rounded-xl p-[1.4vh] border-2 transition-colors ${on ? "" : "border-transparent hover:bg-[var(--dx-track)]"}`}
-                style={on ? { borderColor: x.color } : undefined}>
-                <div className="flex items-center gap-[0.8vh] text-[1.7vh] font-bold" style={{ color: x.color }}>
-                  <span className="w-[1.3vh] h-[1.3vh] rounded-sm" style={{ background: x.color }} />{x.label}
-                </div>
-                <div className="mt-[0.6vh] text-[2.6vh] font-extrabold text-[var(--dx-t1)] tabular-nums">{money(v.value)}</div>
-                <div className="text-[1.4vh] text-[var(--dx-t3)] tabular-nums">
-                  Qty {qty(v.qty)} · {fmtInt(v.parts || 0)} parts{x.key === "consumption" && v.returned_qty ? ` · ${qty(v.returned_qty)} returned` : ""}
-                </div>
-              </button>
-            </Card>
+            <button key={x.key} type="button" onClick={() => setTab(x.key)}
+              className="relative overflow-hidden text-left rounded-[1.8vh] px-[2vh] py-[1.6vh] flex flex-col gap-[0.5vh] transition-transform duration-150 hover:-translate-y-[0.3vh]"
+              style={{
+                background: `linear-gradient(135deg, ${x.color}1f 0%, ${x.color}08 55%, var(--dx-card, #fff) 100%)`,
+                border: `1px solid ${x.color}55`,
+                boxShadow: on ? `0 0 0 1.5px ${x.color}, 0 8px 22px ${x.color}33` : `0 6px 18px ${x.color}22`,
+              }}>
+              <span aria-hidden="true" className="absolute left-0 top-0 bottom-0 w-[0.7vh]" style={{ background: gradCss(x.color, 180) }} />
+              <div className="flex items-center justify-between gap-[1vh]">
+                <span className="text-[2vh] font-bold" style={{ color: x.color }}>{x.label}</span>
+                <span className="rounded-full px-[1vh] py-[0.2vh] text-[1.4vh] font-bold tabular-nums"
+                  style={on ? { background: x.color, color: "#fff" } : { background: `${x.color}22`, color: x.color }}>
+                  {on ? "Showing" : `${fmtInt(v.parts || 0)} parts`}
+                </span>
+              </div>
+              <div className="dx-radiant text-[3.6vh] font-extrabold text-[var(--dx-t1)] tabular-nums leading-tight">{money(v.value)}</div>
+              <div className="text-[1.6vh] text-[var(--dx-t3)] tabular-nums">
+                Qty {qty(v.qty)} · {fmtInt(v.parts || 0)} parts{x.key === "consumption" && v.returned_qty ? ` · ${qty(v.returned_qty)} returned` : ""}
+              </div>
+            </button>
           );
         })}
       </div>
