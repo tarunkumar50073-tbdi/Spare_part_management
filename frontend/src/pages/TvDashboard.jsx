@@ -523,6 +523,9 @@ function erpSummary(list) {
     // part the store has counted.
     erp_units: reconciled.reduce((s, r) => s + (r.erp_qty || 0), 0),
     physical_units: reconciled.reduce((s, r) => s + (r.physical_qty || 0), 0),
+    // The gap in rupees, each way (28 Nov 2026: management reads the value).
+    short_value: list.filter((r) => r.status === "SHORT").reduce((s, r) => s + Math.abs(Number(r.gap_value) || 0), 0),
+    excess_value: list.filter((r) => r.status === "EXCESS").reduce((s, r) => s + (Number(r.gap_value) || 0), 0),
   };
 }
 
@@ -2042,7 +2045,7 @@ export default function TvDashboard() {
                 { label: "ERP Stock", value: erpSum.reconciled ? fmtInt(Math.round(erpSum.erp_units)) : "—", sub: `units · ${snapDay ? `${snapDay} snapshot` : "no snapshot"}`, color: C.cyan },
                 { label: "App Stock", value: erpSum.reconciled ? fmtInt(Math.round(erpSum.physical_units)) : "—", sub: "units · app stock, same parts", color: C.blue },
                 { label: "Match Accuracy", value: erpSum.accuracy_pct != null ? `${erpSum.accuracy_pct}%` : "—", sub: `of ${fmtInt(erpSum.reconciled)} parts in both`, color: C.green },
-                { label: "With Gap", value: erpSum.reconciled ? fmtInt(erpGapCount) : "—", sub: "short / excess vs snapshot", color: C.amber },
+                { label: "With Gap", value: erpSum.reconciled ? fmtInt(erpGapCount) : "—", sub: `${fmtMoney(erpSum.short_value)} short · ${fmtMoney(erpSum.excess_value)} excess`, color: C.amber },
               ].map((s) => (
                 // Each tile opens the comparison list, cut to what it counts.
                 <TileBox key={s.label} onOpen={erpOpen[s.label]} label={`${s.label}: ${s.value}. Open the list`}>
@@ -3098,9 +3101,11 @@ function ErpGapView({ frame, onOpen, axis = "#64748b", grid = "#e2e8f0" }) {
   const rows = pick ? all.filter((r) => r.status === pick) : all;
   // The biggest gaps either way: short to the left in red, excess to the
   // right in amber, the figure at the bar's end.
-  const top = all.filter((r) => r.gap_qty != null && r.gap_qty !== 0)
-    .sort((a, b) => Math.abs(b.gap_qty) - Math.abs(a.gap_qty)).slice(0, 10)
-    .map((r) => ({ name: r.part_no, desc: r.part_name, value: Math.round(r.gap_qty) }));
+  // Ranked by rupees - what management reads; parts with no rate fall back
+  // to nothing (they cannot be valued).
+  const top = all.filter((r) => r.gap_value != null && r.gap_value !== 0)
+    .sort((a, b) => Math.abs(b.gap_value) - Math.abs(a.gap_value)).slice(0, 10)
+    .map((r) => ({ name: r.part_no, desc: r.part_name, value: Math.round(r.gap_value), qty: r.gap_qty }));
   const reach = Math.max(1, ...top.map((t) => Math.abs(t.value)));
   const statusStyle = (st) =>
     st === "MATCH" ? { background: "rgba(16,185,129,0.18)", color: "var(--pill-green)" }
@@ -3116,13 +3121,14 @@ function ErpGapView({ frame, onOpen, axis = "#64748b", grid = "#e2e8f0" }) {
             onClick={() => setPick(null)} />
         )}
         {chips.map((ch) => (
-          <TintCard key={ch.k} color={ch.color} label={ch.label} value={fmtInt(s[ch.k] ?? 0)} sub="parts"
+          <TintCard key={ch.k} color={ch.color} label={ch.label} value={fmtInt(s[ch.k] ?? 0)}
+            sub={ch.k === "short" ? `parts · ${fmtMoney(s.short_value)}` : ch.k === "excess" ? `parts · ${fmtMoney(s.excess_value)}` : "parts"}
             on={pick === ch.st} onClick={() => setPick((p) => (p === ch.st ? null : ch.st))} />
         ))}
       </div>
       <div className="grid grid-cols-1 xl:grid-cols-2 gap-[1.4vh] flex-1 min-h-0">
         <Card className="p-[1.6vh] flex flex-col">
-          <h3 className="dx-radiant mb-[0.4vh] text-[1.8vh] font-bold text-[var(--dx-t1)]">Biggest gaps — app stock vs ERP stock (qty)</h3>
+          <h3 className="dx-radiant mb-[0.4vh] text-[1.8vh] font-bold text-[var(--dx-t1)]">Biggest gaps — app stock vs ERP stock (₹)</h3>
           <div className="flex gap-[2vh] mb-[0.8vh] text-[1.35vh] font-semibold">
             <span style={{ color: "#dc2626" }}>◀ Short vs ERP</span>
             <span style={{ color: "#d97706" }}>Excess vs ERP ▶</span>
@@ -3136,7 +3142,7 @@ function ErpGapView({ frame, onOpen, axis = "#64748b", grid = "#e2e8f0" }) {
                     <linearGradient id="eg-excess" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stopColor="#fcd34d" /><stop offset="1" stopColor="#d97706" /></linearGradient>
                   </defs>
                   <CartesianGrid strokeDasharray="3 3" horizontal={false} stroke={grid} />
-                  <XAxis type="number" domain={[-reach, reach]} tick={{ fontSize: 12, fill: axis }} tickFormatter={(v) => (v > 0 ? `+${v}` : v)} />
+                  <XAxis type="number" domain={[-reach, reach]} tick={{ fontSize: 12, fill: axis }} tickFormatter={(v) => (v === 0 ? "0" : `${v > 0 ? "+" : "−"}${fmtMoney(Math.abs(v)).replace("₹ ", "")}`)} />
                   <YAxis type="category" dataKey="name" width={96} tick={{ fontSize: 12, fill: axis, fontWeight: 600 }} />
                   <ReferenceLine x={0} stroke={axis} />
                   {/* No hover box: the figure is written at each bar's end (28 Nov
@@ -3151,7 +3157,7 @@ function ErpGapView({ frame, onOpen, axis = "#64748b", grid = "#e2e8f0" }) {
                       return (
                         <text x={neg ? left - 6 : right + 6} y={y + height / 2} dy={4} textAnchor={neg ? "end" : "start"}
                           style={{ fontSize: 12, fontWeight: 700, fill: neg ? "#dc2626" : "#d97706" }}>
-                          {neg ? `${fmtInt(Math.abs(value))} short` : `${fmtInt(value)} excess`}
+                          {neg ? `${fmtMoney(Math.abs(value))} short` : `${fmtMoney(value)} excess`}
                         </text>
                       );
                     }} />
@@ -3180,7 +3186,8 @@ function ErpGapView({ frame, onOpen, axis = "#64748b", grid = "#e2e8f0" }) {
               <tr className="text-left text-[1.2vh] uppercase tracking-wide text-[var(--dx-t4)] border-b border-[var(--dx-border)]">
                 <th className="py-[0.7vh] pr-[1vh]">Part No.</th><th className="pr-[1vh]">Item Description</th>
                 <th className="pr-[1vh] text-center">ERP</th><th className="pr-[1vh] text-center">Physical</th>
-                <th className="pr-[1vh] text-center">Gap</th><th className="pr-[1vh]">Status</th>
+                <th className="pr-[1vh] text-center">Gap Qty</th><th className="pr-[1vh] text-right">Rate</th>
+                <th className="pr-[1vh] text-right">Gap ₹</th><th className="pr-[1vh]">Status</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-[var(--dx-divide)]">
@@ -3194,11 +3201,15 @@ function ErpGapView({ frame, onOpen, axis = "#64748b", grid = "#e2e8f0" }) {
                   <td className="pr-[1vh] text-center font-semibold" style={{ color: r.gap_qty > 0 ? "#d97706" : r.gap_qty < 0 ? "#dc2626" : "#059669" }}>
                     {r.gap_qty == null ? "—" : `${r.gap_qty > 0 ? "+" : ""}${fmtInt(r.gap_qty)}`}
                   </td>
+                  <td className="pr-[1vh] text-right text-[var(--dx-t3)] whitespace-nowrap">{r.rate == null ? "—" : fmtMoney(r.rate)}</td>
+                  <td className="pr-[1vh] text-right font-semibold whitespace-nowrap" style={{ color: r.gap_value > 0 ? "#d97706" : r.gap_value < 0 ? "#dc2626" : "#059669" }}>
+                    {r.gap_value == null ? "—" : `${r.gap_value > 0 ? "+" : r.gap_value < 0 ? "−" : ""}${fmtMoney(Math.abs(r.gap_value))}`}
+                  </td>
                   <td className="pr-[1vh]"><span className="rounded-full px-[1vh] py-[0.2vh] text-[1.2vh] font-bold" style={statusStyle(r.status)}>{r.status}</span></td>
                 </tr>
               ))}
               {!rows.length && (
-                <tr><td colSpan={6} className="py-[3vh] text-center text-[var(--dx-t4)] text-[1.6vh]">
+                <tr><td colSpan={8} className="py-[3vh] text-center text-[var(--dx-t4)] text-[1.6vh]">
                   {frame.error ? "Couldn't load the ERP comparison" : "No parts here"}
                 </td></tr>
               )}

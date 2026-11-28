@@ -2104,10 +2104,15 @@ class SpareStockService:
             if erp_qty is None and physical_qty is None:
                 continue
             gap_qty = (physical_qty - erp_qty) if (erp_qty is not None and physical_qty is not None) else None
+            # The gap in rupees too (28 Nov 2026: "part qty k saath value bhi
+            # managemnet value k hisab se dekhti h"), at the part's rate.
+            rate = float(part.unit_price) if part.unit_price is not None else None
             rows.append({
                 "part_id": part.id, "part_no": part.part_no, "part_name": part.part_name,
                 "category": part.category, "location": part.location,
                 "erp_qty": erp_qty, "physical_qty": physical_qty, "gap_qty": gap_qty,
+                "rate": rate,
+                "gap_value": round(gap_qty * rate, 2) if (gap_qty is not None and rate is not None) else None,
                 "status": ERPGapService._status(erp_qty, physical_qty),
                 "erp_synced_at": erp[1].isoformat() if erp else None,
                 "last_counted_at": spare.last_counted_at.isoformat() if (spare and spare.last_counted_at) else None,
