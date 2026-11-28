@@ -2401,10 +2401,21 @@ function GroupCards({ items, share, moneyFirst, active, onPick, note }) {
         </span>
         <span className="text-[1.35vh] text-[var(--dx-t3)]">{moneyFirst ? `tied up · ${fmtInt(parts)} parts` : `parts in ${fmtInt(items.length)} groups`}</span>
       </div>
-      <div className="flex h-[1.6vh] rounded-full overflow-hidden bg-[var(--dx-track)] mb-[1.2vh]">
+      <div className="flex h-[1.6vh] rounded-full overflow-hidden bg-[var(--dx-track)] mb-[0.6vh]">
         {items.map((it) => (
           <span key={it.name} title={`${it.name}: ${moneyFirst ? fmtMoney(it.money) : fmtInt(it.count)}`}
             style={{ width: `${(weight(it) / total) * 100}%`, background: gradCss(it.color, 90) }} />
+        ))}
+      </div>
+      {/* What each colour of the strip is (28 Nov 2026: "patti k color kya
+          show kar rhe h ??? legend bna dena"). */}
+      <div className="flex flex-wrap gap-x-[1.6vh] gap-y-[0.3vh] mb-[1.2vh] text-[1.25vh]">
+        {items.map((it) => (
+          <span key={it.name} className="inline-flex items-center gap-[0.5vh] whitespace-nowrap">
+            <span className="w-[1.1vh] h-[1.1vh] rounded-sm shrink-0" style={{ background: it.color }} />
+            <span className="font-semibold" style={{ color: it.color }}>{it.name}</span>
+            <span className="text-[var(--dx-t3)] tabular-nums">{moneyFirst ? fmtMoney(it.money) : fmtInt(it.count)}</span>
+          </span>
         ))}
       </div>
       <div className="grid gap-[0.8vh]" style={{ gridTemplateColumns: "repeat(auto-fill, minmax(17vh, 1fr))" }}>
