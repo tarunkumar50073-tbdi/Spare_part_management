@@ -133,7 +133,7 @@ const NAV_BY_STORE = {
         { to: "/consumption", label: "Issue Register", short: "Issue Reg.", icon: TrendingUp, mod: "consumption" },
         { to: "/spare-part-history", label: "Part Ledger", short: "Ledger", icon: ScrollText, mod: "part_ledger" },
         // Quarterly physical inventory (15 Nov 2026): count, reconcile, approve.
-        { to: "/quarterly-inventory", label: "Quarterly Inventory", short: "Qtr Inventory", icon: CalendarRange,
+        { to: "/quarterly-inventory", label: "Physical Inventory", short: "Phy Inventory", icon: CalendarRange,
           mod: ["inventory_count", "inventory_review", "inventory_approve"] },
       ],
     },

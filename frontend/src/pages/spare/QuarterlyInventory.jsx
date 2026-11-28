@@ -94,7 +94,7 @@ export default function QuarterlyInventory() {
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
           <h2 className="flex items-center gap-2 text-lg font-bold text-slate-800 dark:text-white">
-            <CalendarRange size={20} aria-hidden="true" /> Quarterly Inventory
+            <CalendarRange size={20} aria-hidden="true" /> Physical Inventory
           </h2>
           <p className="mt-0.5 text-xs text-slate-400">
             Physical count of the whole Spare Store against ERP&apos;s stock snapshot — count, reconcile, approve, lock. The app&apos;s own stock is not changed.
@@ -736,7 +736,7 @@ function HistoryTab({ storeCode }) {
   }, [hist.data]);
   if (hist.isError) return <ErrorState title="History did not load" message={errText(hist.error)} onRetry={() => hist.refetch()} />;
   if (!hist.data) return <div className="card p-6 text-sm text-slate-400">Loading…</div>;
-  if (!hist.data.length) return <div className="card p-8 text-center text-sm text-slate-400">No quarterly inventory yet. Only approved results appear here.</div>;
+  if (!hist.data.length) return <div className="card p-8 text-center text-sm text-slate-400">No physical inventory yet. Only approved results appear here.</div>;
   return (
     <div className="space-y-4">
       {done.length > 0 ? (

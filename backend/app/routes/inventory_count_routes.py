@@ -67,7 +67,7 @@ def template():
     from app.utils.excel_io import build_export
     rows = service.template_rows(_store(), request.args.get("section_id") or None)
     return send_file(build_export(service.TEMPLATE_COLUMNS, rows), as_attachment=True,
-                     download_name="Quarterly Inventory Upload Format.xlsx",
+                     download_name="Physical Inventory Upload Format.xlsx",
                      mimetype="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
 
 

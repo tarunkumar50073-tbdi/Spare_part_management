@@ -44,9 +44,9 @@ PERMISSION_MODULES = [
     {"key": "erp_gap", "label": "ERP vs App (daily)"},
     # Quarterly physical inventory (15 Nov 2026): three rights, as the spec's
     # Counter / Supervisor / Manager ("3 rights alag").
-    {"key": "inventory_count", "label": "Quarterly Inventory — Count"},
-    {"key": "inventory_review", "label": "Quarterly Inventory — Supervisor (plan, recount, submit)"},
-    {"key": "inventory_approve", "label": "Quarterly Inventory — Final approval (manager)"},
+    {"key": "inventory_count", "label": "Physical Inventory — Count"},
+    {"key": "inventory_review", "label": "Physical Inventory — Supervisor (plan, recount, submit)"},
+    {"key": "inventory_approve", "label": "Physical Inventory — Final approval (manager)"},
     {"key": "erp_control", "label": "ERP Control Center"},
     {"key": "part_master", "label": "Part Master"},
     {"key": "data_quality", "label": "Data Quality"},

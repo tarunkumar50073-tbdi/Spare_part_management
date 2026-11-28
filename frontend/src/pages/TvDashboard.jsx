@@ -1747,7 +1747,7 @@ export default function TvDashboard() {
           in-vs-out card opens the full list). */}
       <div className="grid grid-cols-2 gap-[0.6vh] landscape:grid-cols-4 landscape:flex-1 landscape:grid-rows-[auto_auto_auto_auto_auto_1fr]">
       <SectionBar className="landscape:order-1" title="Stock Overview" hint="Stock health · value by section · part mix · excess & discontinued" tone="var(--pill-blue)" />
-      <SectionBar className="landscape:order-6" title="Movement & Control" hint="Receipt · issue · consumption · quarterly inventory · stock value trend · ERP vs app" tone="var(--pill-green)" />
+      <SectionBar className="landscape:order-6" title="Movement & Control" hint="Receipt · issue · consumption · physical inventory · stock value trend · ERP vs app" tone="var(--pill-green)" />
       <SectionBar className="landscape:order-11" title="Management Action" hint="What is wrong · how much money · who must act · latest movements" tone="var(--pill-red)" />
 
       {/* ---------- stock health ---------- */}
@@ -1996,7 +1996,7 @@ export default function TvDashboard() {
           2026 spec): accuracy, shortage / excess, how far the audit has got.
           Opens its drill-down. */}
       <InventoryBoardCard className="order-5 landscape:order-8" onOpen={(card) => openStack({
-        kind: "inventory", title: `Quarterly Inventory — ${card.quarter} FY ${card.fiscal_year}`, card })} />
+        kind: "inventory", title: `Physical Inventory — ${card.quarter} FY ${card.fiscal_year}`, card })} />
 
       {/* ---------- stock value trend ---------- */}
       {/* What the stock was worth, day by day up to year by year (the store,
@@ -3340,12 +3340,12 @@ function InventoryBoardCard({ className = "", onOpen }) {
   const accColor = acc == null ? C.muted : acc >= 95 ? STATUS.healthy : acc >= 85 ? C.amber : STATUS.out;
   return (
     <Card className={`min-w-0 p-[0.7vh] flex flex-col ${className}`}>
-      <PanelHead tight icon={CalendarRange} color={C.cyan} title="Quarterly Inventory" short="Qtr Inventory"
+      <PanelHead tight icon={CalendarRange} color={C.cyan} title="Physical Inventory" short="Phy Inventory"
         action={d?.has_data ? "View Details" : undefined} onAction={d?.has_data ? () => onOpen(d) : undefined}
         note={d?.has_data ? `${d.quarter} FY ${d.fiscal_year} · ${d.status}` : undefined} />
       {q.isError ? <PanelState state="error" onRetry={() => q.refetch()} h="8.8vh" />
         : !d ? <PanelState state="loading" h="8.8vh" />
-          : !d.has_data ? <PanelState h="8.8vh" empty="No quarterly inventory planned yet" />
+          : !d.has_data ? <PanelState h="8.8vh" empty="No physical inventory planned yet" />
             : (
               // The four figures are not buttons: each would only open the same
               // drill as View Details (28 Nov 2026: "tab clickable na ho").
