@@ -960,16 +960,18 @@ export default function TvDashboard() {
   };
   // Every parts drill reads the section's list; it carries the list's fetch
   // state so an unloaded list never shows as "no parts".
-  const openParts = (frame) => openStack({ kind: "partList", rowsState, ...frame });
+  // push === true: opened from inside another list (View Details), so Back
+  // returns to it; anything else (a click event) starts a new trail.
+  const openParts = (frame, push) => (push === true ? pushFrame : openStack)({ kind: "partList", rowsState, ...frame });
   const shortBy = (r) => Math.max(0, (r.min_stock_level || 0) - (r.qty_on_hand || 0));
   const byStatus = (...st) => rows.filter((r) => st.includes(r.status));
   // Department first, then its parts (18 Nov 2026: "kis dept k itne phir dept
   // par click kare tab dikhe kon kon se"). Department = the section's group
   // (Press + General Tool Room -> Tool Room) or the section.
-  const openCritical = () => openParts({ title: "Critical Parts", rows: byStatus("Out of Stock", "Below Minimum"), valueLabel: "Short by", valueOf: shortBy, chart: "byDept", deptNames: deptName, deptCritical: true });
+  const openCritical = (push) => openParts({ title: "Critical Parts", rows: byStatus("Out of Stock", "Below Minimum"), valueLabel: "Short by", valueOf: shortBy, chart: "byDept", deptNames: deptName, deptCritical: true }, push);
   // Healthy and Reorder by department too (28 Nov 2026: "healty and reorder
   // part bhi dept wise kar de"), as Critical and Excess.
-  const openReorder = () => openParts({ title: "Reorder Parts", rows: byStatus("Reorder"), valueLabel: "Stock", valueOf: (r) => r.qty_on_hand, chart: "byDept", deptNames: deptName });
+  const openReorder = (push) => openParts({ title: "Reorder Parts", rows: byStatus("Reorder"), valueLabel: "Stock", valueOf: (r) => r.qty_on_hand, chart: "byDept", deptNames: deptName }, push);
   // A Top 10 only where the list's question is money — Excess ₹ and Stock
   // Value (`top10`); a short / reorder / healthy list is the list alone (the
   // store's chart rule, 17 Oct 2026).
@@ -982,7 +984,7 @@ export default function TvDashboard() {
     { name: "Critical", value: critical, color: C.red, open: () => openCritical() },
     { name: "Excess", value: excess, color: STATUS.above, open: () => openExcess() },
   ].filter((b) => b.value > 0);
-  const openExcess = () => openParts({ title: "Excess Parts", rows: byStatus("Above Maximum"), valueLabel: "Excess ₹", valueOf: excessOf, valueFmt: fmtMoney, qtyLabel: "Excess Qty", qtyOf: (r) => Math.max(0, (r.qty_on_hand || 0) - (r.max_stock_level || 0)), chart: "byDept", deptNames: deptName, deptMoney: true });
+  const openExcess = (push) => openParts({ title: "Excess Parts", rows: byStatus("Above Maximum"), valueLabel: "Excess ₹", valueOf: excessOf, valueFmt: fmtMoney, qtyLabel: "Excess Qty", qtyOf: (r) => Math.max(0, (r.qty_on_hand || 0) - (r.max_stock_level || 0)), chart: "byDept", deptNames: deptName, deptMoney: true }, push);
   const sectionName = useMemo(() => Object.fromEntries((sections || []).map((s) => [s.id, s.name])), [sections]);
   const deptName = useMemo(() => Object.fromEntries((sections || []).map((s) => [s.id, (s.group_name || "").trim() || s.name])), [sections]);
 
@@ -1009,9 +1011,13 @@ export default function TvDashboard() {
   const BAND = { "Out of Stock": "Critical", "Below Minimum": "Critical", "Above Maximum": "Excess", Healthy: "Healthy", Reorder: "Reorder" };
   const openHealthAll = () => openParts({ title: "Stock Health", rows: rows.filter((r) => BAND[r.status]), valueLabel: "Stock",
     valueOf: (r) => r.qty_on_hand, chart: "byType", chartTitle: "Parts by health", groupOf: (r) => BAND[r.status], allGroups: true,
-    groupColor: (b) => ({ Healthy: STATUS.healthy, Reorder: STATUS.reorder, Critical: C.red, Excess: STATUS.above }[b] || "#94a3b8") });
+    groupColor: (b) => ({ Healthy: STATUS.healthy, Reorder: STATUS.reorder, Critical: C.red, Excess: STATUS.above }[b] || "#94a3b8"),
+    // A band opens the same list as tapping it on the panel (28 Nov 2026:
+    // "view detail m healthy par click karun to wohi khule jo healty par click
+    // karne par khulta h"); Back returns here.
+    groupOpen: (b) => ({ Healthy: openHealthy, Reorder: openReorder, Critical: openCritical, Excess: openExcess }[b])?.(true) });
   const openCatAll = () => openParts({ title: "Stock by Category", rows, valueLabel: "Stock", valueOf: (r) => r.qty_on_hand || 0,
-    chart: "byType", chartTitle: "Parts by category", allGroups: true });
+    chart: "byType", chartTitle: "Parts by category", allGroups: true, groupOpen: (c) => openCat(c, true, true) });
   const openStockValue = () => openParts({ title: "Stock Value", rows: rows.filter((r) => r.stock_value != null), valueLabel: "Value", valueOf: (r) => r.stock_value, valueFmt: fmtMoney, chart: "bySection", sectionNames: sectionName });
   // A money list, so it carries the Top 10 (the store's chart rule).
   const openTrend = (view) => openStack({ kind: "valueTrend", title: `Stock Value Trend${secView ? ` — ${activeName}` : ""}`, trend, view });
@@ -1034,20 +1040,20 @@ export default function TvDashboard() {
   const catTopNamed = useMemo(() => new Set(cats.filter((c) => c.name !== "Others").map((c) => c.name)), [cats]);
   const statusColor = (st) => ({ Healthy: STATUS.healthy, Reorder: STATUS.reorder, "Out of Stock": C.red, "Below Minimum": C.amber,
     "Above Maximum": STATUS.above }[st] || "#94a3b8");
-  const openCat = (cat) => {
+  const openCat = (cat, push, exact) => {
     if (!cat) return;
     const catRows = rows.filter((r) => {
       const c = r.sub_category || "Others";
-      return cat === "Others" ? !catTopNamed.has(c) : c === cat;
+      return cat === "Others" && exact !== true ? !catTopNamed.has(c) : c === cat;
     });
     // "Others" holds many types, so its drill charts them by type (what's inside);
     // a single type charts its parts by stock.
-    openParts(cat === "Others"
+    openParts(cat === "Others" && exact !== true
       ? { title: "Others — by category", rows: catRows, valueLabel: "Stock", valueOf: (r) => r.qty_on_hand || 0, chart: "byType" }
       // A single type: its parts by status on the left to tap (28 Nov 2026:
       // "inme status wise alag alag nhi kyia").
       : { title: `${cat} parts`, rows: catRows, valueLabel: "Stock", valueOf: (r) => r.qty_on_hand || 0,
-        chart: "byType", chartTitle: "Parts by status", groupOf: (r) => r.status || "Not Counted", allGroups: true, groupColor: statusColor });
+        chart: "byType", chartTitle: "Parts by status", groupOf: (r) => r.status || "Not Counted", allGroups: true, groupColor: statusColor }, push);
   };
 
   // The management block: one call, four panels. Undefined while loading, null
@@ -1244,7 +1250,7 @@ export default function TvDashboard() {
   // that does nothing (which reads as a broken board).
   const openNoList = (title, note) => openStack({ kind: "txnList", title, rows: [], note });
   // Stock health: the parts in that status, off the same rows the gauges count.
-  const openHealthy = () => openParts({ title: "Healthy Parts", rows: byStatus("Healthy"), valueLabel: "Stock", valueOf: (r) => r.qty_on_hand, chart: "byDept", deptNames: deptName });
+  const openHealthy = (push) => openParts({ title: "Healthy Parts", rows: byStatus("Healthy"), valueLabel: "Stock", valueOf: (r) => r.qty_on_hand, chart: "byDept", deptNames: deptName }, push);
   // Excess aging: the excess parts of a band, by the server's own band of each
   // part (excess_aging.part_buckets) — exactly the parts the band counts.
   const agingBands = asObj(aging?.part_buckets);
@@ -2487,7 +2493,7 @@ function PartListView({ frame, onOpen, axis = "#64748b", grid = "#e2e8f0" }) {
                 const col = frame.groupColor ? frame.groupColor(c.name) : PIE[i % PIE.length];
                 const active = pick === c.name;
                 return (
-                  <button key={c.name} onClick={(e) => { e.stopPropagation(); setPick((p) => (p === c.name ? null : c.name)); }}
+                  <button key={c.name} onClick={(e) => { e.stopPropagation(); if (frame.groupOpen) frame.groupOpen(c.name); else setPick((p) => (p === c.name ? null : c.name)); }}
                     className={`w-full flex items-center gap-[1.2vh] text-[1.5vh] rounded-md px-[0.6vh] py-[0.55vh] transition-colors ${active ? "bg-[var(--dx-track)]" : "hover:bg-[var(--dx-track)]"}`}>
                     <span className="w-[1.4vh] h-[1.4vh] rounded-full shrink-0" style={{ background: gradCss(col), boxShadow: `0 1px 4px ${col}66` }} />
                     <span className="w-[16vh] shrink-0 text-left text-[var(--dx-t2)] truncate">{c.name}</span>
@@ -2499,7 +2505,7 @@ function PartListView({ frame, onOpen, axis = "#64748b", grid = "#e2e8f0" }) {
                   </button>
                 );
               })}
-              <div className="text-[1.2vh] text-[var(--dx-t4)] pt-[0.3vh] pl-[0.6vh]">Tap a type to filter the list · tap anywhere outside it to show all</div>
+              <div className="text-[1.2vh] text-[var(--dx-t4)] pt-[0.3vh] pl-[0.6vh]">{frame.groupOpen ? "Tap one to open its parts · Back returns here" : "Tap a type to filter the list · tap anywhere outside it to show all"}</div>
             </div>
           ) : isBySection ? (
             <div className="h-full flex items-center gap-[1.5vh]">
