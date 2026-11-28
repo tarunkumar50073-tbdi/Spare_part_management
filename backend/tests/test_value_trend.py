@@ -137,3 +137,25 @@ def test_a_section_with_nothing_rated_has_no_trend():
     _part(sec, 5, None, _today())
     assert _trend(sec) is None
     assert _trend(_section()) is None
+
+
+def test_any_from_to_range_day_month_year():
+    """28 Nov 2026: the trend picked on a calendar, cut like the movement graph."""
+    import pytest
+    from app.utils.exceptions import BadRequestError
+    today = _today()
+    sec = _section()
+    a = _part(sec, 10, 100, today - timedelta(days=20))
+    _move(a, 12, "OPENING", today - timedelta(days=20))
+    _move(a, -2, "ISSUE", today - timedelta(days=3))
+    svc = SpareManagementService()
+    r = svc.value_trend_range(STORE, today - timedelta(days=9), today, section_id=sec.id)
+    assert r["granularity"] == "day" and len(r["points"]) == 10
+    assert r["points"][0]["value"] == 1200 and r["points"][-1]["value"] == 1000
+    # Days before the first stock are left out, not drawn as zero.
+    early = svc.value_trend_range(STORE, today - timedelta(days=40), today, section_id=sec.id)
+    assert early["points"][0]["key"] == (today - timedelta(days=20)).isoformat()
+    assert svc.value_trend_range(STORE, today - timedelta(days=200), today, section_id=sec.id)["granularity"] == "month"
+    assert svc.value_trend_range(STORE, today.replace(year=today.year - 4), today, section_id=sec.id)["granularity"] == "year"
+    with pytest.raises(BadRequestError):
+        svc.value_trend_range(STORE, today, today - timedelta(days=1))

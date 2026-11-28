@@ -79,6 +79,19 @@ def movement_range():
         section_id=_section_id(), section_ids=_section_ids()))
 
 
+@bp.route("/value-trend", methods=["GET"])
+@permission_required(("spare_store", "live_dashboard", "action_tracker"), "view")
+def value_trend_range():
+    """The Stock Value Trend for a From–To range (the Live Board's calendar)."""
+    code = request.args.get("store_code")
+    if not code:
+        raise BadRequestError("store_code is required")
+    require_store_access(code)
+    return success_response(management_service.value_trend_range(
+        code, request.args.get("from"), request.args.get("to"),
+        section_id=_section_id(), section_ids=_section_ids()))
+
+
 @bp.route("/movement/detail", methods=["GET"])
 @permission_required(("spare_store", "live_dashboard", "action_tracker"), "view")
 def movement_detail():

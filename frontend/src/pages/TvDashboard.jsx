@@ -1053,8 +1053,26 @@ export default function TvDashboard() {
   // What the stock was worth, day by day up to year by year: null when nothing
   // in the scope has a rate, undefined from a backend without it.
   const trend = P.mgmt ? P.mgmt.value_trend : undefined;
-  const trendPts = trend?.series?.[trendView] || [];
-  const trendDelta = trendPts.length > 1 ? trendPts[trendPts.length - 1].value - trendPts[trendPts.length - 2].value : null;
+  // A From–To picked on the calendar (28 Nov 2026: "isko bhi calender wise
+  // kar de"), read from the server a point a day, month or year by its length;
+  // no range = the month view as before.
+  const [trendRange, setTrendRange] = useState(null);
+  const trendSec = sectionId === ALL_SECTIONS || sectionId == null ? undefined : sectionId;
+  const trendQ = useQuery({
+    queryKey: ["board-value-trend", trendRange?.from, trendRange?.to, trendSec],
+    queryFn: () => managementService.valueTrend(STORE, trendRange.from, trendRange.to, trendSec, { silent: true }).then((r) => r.data.data),
+    enabled: Boolean(trendRange),
+  });
+  const trendRanged = Boolean(trendRange && trendQ.data);
+  const trendPts = trendRanged ? trendQ.data.points || [] : trend?.series?.[trendView] || [];
+  const trendDelta = trendRanged
+    ? (trendPts.length > 1 ? trendPts[trendPts.length - 1].value - trendPts[0].value : null)
+    : trendPts.length > 1 ? trendPts[trendPts.length - 1].value - trendPts[trendPts.length - 2].value : null;
+  const trendShown = trendRanged ? (trendPts.length ? trendPts[trendPts.length - 1].value : null) : trend?.value;
+  const openTrendNow = () => (trendRanged
+    ? openStack({ kind: "valueTrend", title: `Stock Value Trend · ${fmtIsoDay(trendQ.data.from)} – ${fmtIsoDay(trendQ.data.to)}`,
+      trend: { ...trend, series: { ...(trend?.series || {}), range: trendPts } }, view: "range", rangeGran: trendQ.data.granularity })
+    : openTrend(trendView));
   const agingMax = useMemo(() => Math.max(0, ...(aging?.buckets || []).map((b) => b.value || 0)), [aging]);
   const agingIdlePct = aging?.total?.value ? Math.round(((aging.idle?.value || 0) / aging.total.value) * 100) : null;
   // Rupees received (ERP GRN) and issued (app) per month. A month the source
@@ -1944,21 +1962,21 @@ export default function TvDashboard() {
           Excel shows as a step, named under the chart, never as buying. */}
       <Card className="min-w-0 p-[0.7vh] order-7 landscape:order-9 flex flex-col">
         <PanelHead tight icon={TrendingUp} color={C.blue} title="Stock Value Trend · ₹"
-          action="View Details" onAction={trend ? () => openTrend(trendView) : undefined} />
+          action="View Details" onAction={trend ? openTrendNow : undefined} />
         {mgState !== "ok" ? <PanelState state={mgState} onRetry={reload} h="8.3vh" />
           : !trend ? <PanelState h="8.3vh" empty={trend === null ? "No stock with a rate yet" : "Not available on this server yet"} /> : (
             <>
               <div className="flex items-center gap-[0.8vh] min-w-0 pb-[0.2vh]">
-                <span className="shrink-0 text-[1.8vh] landscape:text-[2.2vh] font-extrabold leading-none tabular-nums" style={{ color: C.blue }}>{fmtMoney(trend.value)}</span>
+                <span className="shrink-0 text-[1.8vh] landscape:text-[2.2vh] font-extrabold leading-none tabular-nums" style={{ color: C.blue }}>{fmtMoney(trendShown)}</span>
                 {trendDelta != null && (
                   <span className="min-w-0 truncate text-[1.05vh] landscape:text-[1.2vh] font-semibold leading-tight text-[var(--dx-t3)]">
-                    {trendDelta === 0 ? "no change" : `${trendDelta > 0 ? "▲" : "▼"} ${fmtMoney(Math.abs(trendDelta))}`} vs {trendViewOf(trendView).prev}
+                    {trendDelta === 0 ? "no change" : `${trendDelta > 0 ? "▲" : "▼"} ${fmtMoney(Math.abs(trendDelta))}`} {trendRanged ? "over the dates" : `vs ${trendViewOf(trendView).prev}`}
                   </span>
                 )}
-                <span className="ml-auto shrink-0"><TrendSelect view={trendView} setView={setTrendView} /></span>
+                <span className="ml-auto shrink-0"><MoveCalendar range={trendRange} onChange={setTrendRange} busy={trendQ.isFetching} idle="Month wise" /></span>
               </div>
               <div className="h-[6.2vh] landscape:h-auto landscape:flex-1 landscape:min-h-[9vh]">
-                <TrendChart points={trendPts} axis={axisColor} grid={gridColor} tickPx={tickPx} onOpen={() => openTrend(trendView)} />
+                <TrendChart points={trendPts} axis={axisColor} grid={gridColor} tickPx={tickPx} onOpen={openTrendNow} />
               </div>
               <div className="hidden landscape:block mt-[0.3vh] text-[1.1vh] leading-tight text-[var(--dx-t4)] truncate">
                 At today's rate{trend.loads?.[0] ? ` · ${fmtIsoDay(trend.loads[0].date)}: ${fmtMoney(trend.loads[0].value)} Excel load` : ""}
@@ -2175,7 +2193,9 @@ function TrendChart({ points, axis, grid, tickPx, onOpen }) {
 function ValueTrendView({ frame, axis = "#64748b", grid = "#e2e8f0" }) {
   const t = frame.trend || {};
   const [view, setView] = useState(frame.view || "month");
-  const v = trendViewOf(view);
+  const ranged = view === "range";
+  const GRAN = { day: "Day", month: "Month", year: "Year" };
+  const v = ranged ? { label: GRAN[frame.rangeGran] || "Day" } : trendViewOf(view);
   const pts = t.series?.[view] || [];
   const tickPx = Math.max(12, Math.round((typeof window !== "undefined" ? window.innerHeight : 800) * 0.014));
   const rows = pts.map((p, i) => {
@@ -2194,7 +2214,7 @@ function ValueTrendView({ frame, axis = "#64748b", grid = "#e2e8f0" }) {
       <Card className="p-[1.6vh] flex flex-col">
         <div className="flex flex-wrap items-center justify-between gap-[1vh] mb-[1vh]">
           <h3 className="dx-radiant text-[1.8vh] font-bold text-[var(--dx-t1)]">By {v.label.toLowerCase()} · {trendUnit(pts).unit}</h3>
-          <TrendSelect view={view} setView={setView} big />
+          {!ranged && <TrendSelect view={view} setView={setView} big />}
         </div>
         <div className="h-[38vh]">
           <TrendChart points={pts} axis={axis} grid={grid} tickPx={tickPx} />
@@ -3299,7 +3319,7 @@ function InventoryDrillView({ frame, axis = "#64748b", grid = "#e2e8f0" }) {
 // = that range (one day twice = that day); a month = that month, day-wise; a
 // year = that year, month-wise. Reset = the board's six months.
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-function MoveCalendar({ range, onChange, busy }) {
+function MoveCalendar({ range, onChange, busy, idle = "Last 6 months" }) {
   const now = new Date();
   const today = isoDay(now);
   const [open, setOpen] = useState(false);
@@ -3333,7 +3353,7 @@ function MoveCalendar({ range, onChange, busy }) {
     <span className="relative shrink-0" onClick={(e) => e.stopPropagation()}>
       <button type="button" onClick={() => { setOpen((o) => !o); setLevel("day"); setStart(null); }} title="Pick the dates (day, month, year)"
         className="rounded-md border border-[var(--dx-border)] bg-[var(--dx-track)] font-semibold text-[var(--dx-t1)] px-[0.6vh] py-[0.1vh] text-[1.1vh] landscape:text-[1.2vh] whitespace-nowrap">
-        📅 {range ? (range.from === range.to ? fmt(range.from) : `${fmt(range.from)} – ${fmt(range.to)}`) : "Last 6 months"}{busy ? " …" : ""} ▾
+        📅 {range ? (range.from === range.to ? fmt(range.from) : `${fmt(range.from)} – ${fmt(range.to)}`) : idle}{busy ? " …" : ""} ▾
       </button>
       {open && (
         <div ref={popRef} className="absolute bottom-full right-0 z-30 mb-[0.4vh] w-[34vh] min-w-[260px] rounded-xl border border-[var(--dx-border)] p-[1vh] shadow-xl"

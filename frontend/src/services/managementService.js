@@ -18,6 +18,9 @@ export const managementService = {
   // { receipt, issue, consumption } each { rows, parts, lines, qty, value }.
   movementDetail: (storeCode, from, to, sectionId, opts = {}) =>
     api.get("/dashboard/spare/movement/detail", { params: { store_code: storeCode, from, to, section_id: sectionId ?? undefined }, ...opts }),
+  // Stock Value Trend for a From–To range: { granularity, points: [{key,label,from,to,value}] }.
+  valueTrend: (storeCode, from, to, sectionId, opts = {}) =>
+    api.get("/dashboard/spare/value-trend", { params: { store_code: storeCode, from, to, section_id: sectionId ?? undefined }, ...opts }),
   saveTrackerItem: (storeCode, key, payload) =>
     api.put(`/dashboard/spare/action-tracker/${key}`, { store_code: storeCode, ...payload }),
   // The rows behind one Live Board figure, read by that figure's own rule:

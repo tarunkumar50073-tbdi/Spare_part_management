@@ -355,6 +355,46 @@ class SpareManagementService:
                                  lambda: self._value_trend(*scope, rows, as_of, offset)),
         }
 
+    # The Stock Value Trend for any From–To range (28 Nov 2026: "isko bhi
+    # calender wise kar de"), cut like the movement graph: up to 62 days a
+    # point a day, up to ~3 years a point a month, longer a point a year - each
+    # the stock's value at the end of that day / month / year, today's rate.
+    def value_trend_range(self, store_code, date_from, date_to, section_id=None, section_ids=None):
+        try:
+            first = date.fromisoformat(str(date_from)[:10])
+            last = date.fromisoformat(str(date_to)[:10])
+        except ValueError:
+            raise BadRequestError("from and to must be dates (YYYY-MM-DD)")
+        if last < first:
+            raise BadRequestError("The To date is before the From date")
+        if (last - first).days > 3700:
+            raise BadRequestError("Pick at most 10 years")
+        offset = _local_offset()
+        as_of = (utcnow().replace(tzinfo=None) + offset).date()
+        last = min(last, as_of)
+        if last < first:
+            raise BadRequestError("The From date is after today")
+        days = (last - first).days + 1
+        if days <= 62:
+            gran = "day"
+            periods = [(d.isoformat(), f"{d.day} {d:%b}", d, d)
+                       for d in (first + timedelta(days=n) for n in range(days))]
+        elif days <= 1100:
+            gran, periods, m = "month", [], first.replace(day=1)
+            while m <= last:
+                nxt = date(m.year + (m.month == 12), m.month % 12 + 1, 1)
+                periods.append((f"{m:%Y-%m}", f"{m:%b} '{m:%y}", max(m, first), min(nxt - timedelta(days=1), last)))
+                m = nxt
+        else:
+            gran = "year"
+            periods = [(str(y), str(y), max(date(y, 1, 1), first), min(date(y, 12, 31), last))
+                       for y in range(first.year, last.year + 1)]
+        rows = self.stock.list_stock(store_code, section_id, section_ids=section_ids)
+        trend = self._value_trend(store_code, section_id, section_ids, rows, as_of, offset, custom={"range": periods})
+        points = (trend or {}).get("series", {}).get("range", [])
+        return {"from": first.isoformat(), "to": last.isoformat(), "granularity": gran, "points": points,
+                "since": (trend or {}).get("since"), "unrated_parts": (trend or {}).get("unrated_parts")}
+
     def set_tracker_item(self, store_code, key, data, user=None):
         """Save an administrator's note on one tracker line: who owns it, by
         when, and remarks. Only the fields present in `data` change; an empty
@@ -647,7 +687,7 @@ class SpareManagementService:
                 for period, lines, qty, value, accepted, pending in q}
 
     @staticmethod
-    def _value_trend(store_code, section_id, section_ids, rows, as_of, offset):
+    def _value_trend(store_code, section_id, section_ids, rows, as_of, offset, custom=None):
         """What the scope's stock was worth at the end of each day / week /
         month / year — the Live Board's Stock Value Trend (the store, 24 Oct
         2026: "graph me dikhe ki inventory ka trand kya chal rha h month wise
@@ -726,8 +766,8 @@ class SpareManagementService:
             "value": value_at(as_of),
             "unrated_parts": unrated,
             "series": {view: [{"key": key, "label": label, "from": lo.isoformat(), "to": hi.isoformat(),
-                               "value": value_at(hi)} for key, label, lo, hi in periods]
-                       for view, periods in _trend_periods(as_of, start).items()},
+                               "value": value_at(hi)} for key, label, lo, hi in periods if hi >= start]
+                       for view, periods in (custom or _trend_periods(as_of, start)).items()},
             "loads": sorted(({"date": d.isoformat(), "parts": loaded_parts[d], "value": round(loaded[d], 2)}
                              for d in load_days if d > start), key=lambda x: -x["value"])[:3],
         }
