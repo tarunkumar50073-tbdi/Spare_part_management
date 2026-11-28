@@ -1011,7 +1011,10 @@ export default function TvDashboard() {
   // A Top 10 only where the list's question is money — Excess ₹ and Stock
   // Value (`top10`); a short / reorder / healthy list is the list alone (the
   // store's chart rule, 17 Oct 2026).
-  const openExcess = () => openParts({ title: "Excess Parts", rows: byStatus("Above Maximum"), valueLabel: "Excess ₹", valueOf: excessOf, valueFmt: fmtMoney, top10: true });
+  // Laid out like Critical (28 Nov 2026: "jis hisab se critical me dikha rkha
+  // h usi hisab se excess me dikhe"): departments first, each with its ₹ tied
+  // up, then every part.
+  const openExcess = () => openParts({ title: "Excess Parts", rows: byStatus("Above Maximum"), valueLabel: "Excess ₹", valueOf: excessOf, valueFmt: fmtMoney, chart: "byDept", deptNames: deptName, deptMoney: true });
   const sectionName = useMemo(() => Object.fromEntries((sections || []).map((s) => [s.id, s.name])), [sections]);
   const deptName = useMemo(() => Object.fromEntries((sections || []).map((s) => [s.id, (s.group_name || "").trim() || s.name])), [sections]);
 
@@ -2334,9 +2337,10 @@ function PartListView({ frame, onOpen, axis = "#64748b", grid = "#e2e8f0" }) {
     const by = {};
     rows.forEach((r) => {
       const d = deptOf(r);
-      const e = by[d] || (by[d] = { name: d, value: 0, out: 0, below: 0 });
+      const e = by[d] || (by[d] = { name: d, value: 0, out: 0, below: 0, money: 0 });
       e.value += 1;
-      if (r.status === "Out of Stock") e.out += 1; else e.below += 1;
+      if (frame.deptMoney) e.money += Number(frame.valueOf?.(r)) || 0;
+      else if (r.status === "Out of Stock") e.out += 1; else e.below += 1;
     });
     return Object.values(by).sort((a, b) => b.value - a.value);
   })();
@@ -2392,7 +2396,9 @@ function PartListView({ frame, onOpen, axis = "#64748b", grid = "#e2e8f0" }) {
                       <span className="block h-full rounded-full" style={{ width: `${Math.max(3, (c.value / (chartData[0]?.value || 1)) * 100)}%`, background: gradCss(col, 90) }} />
                     </span>
                     <span className="ml-[2.6vh] mt-[0.3vh] block text-[1.25vh] text-[var(--dx-t3)]">
-                      <span style={{ color: "var(--pill-red)" }}>{fmtInt(c.out)} out of stock</span> · <span style={{ color: "var(--pill-amber)" }}>{fmtInt(c.below)} below minimum</span>
+                      {frame.deptMoney
+                        ? <span style={{ color: "var(--pill-blue)" }}>{(frame.valueFmt || fmtInt)(c.money)} tied up above maximum</span>
+                        : <><span style={{ color: "var(--pill-red)" }}>{fmtInt(c.out)} out of stock</span> · <span style={{ color: "var(--pill-amber)" }}>{fmtInt(c.below)} below minimum</span></>}
                     </span>
                   </button>
                 );
