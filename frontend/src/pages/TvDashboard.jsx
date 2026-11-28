@@ -1306,6 +1306,13 @@ export default function TvDashboard() {
     return openAgeBands(buckets.map((b) => b.key), "Tied-up ₹ — excess & discontinued parts", false, {
       chart: "byType", chartTitle: "Pending since (last ERP inward)", allGroups: true, groupMoney: true,
       extraRows: disc.held,
+      // What the total is made of (28 Nov 2026: "1.77 cr ... usme tu tied up
+      // + excess dikha sakta h").
+      caption: (() => {
+        const ex = agingBands ? rows.filter((r) => agingBands[r.part_id] && !r.discontinued).reduce((a, r) => a + excessOf(r), 0) : 0;
+        const dv = disc.held.reduce((a, r) => a + (Number(r.stock_value) || 0), 0);
+        return `tied up = ${fmtMoney(ex)} excess above max + ${fmtMoney(dv)} discontinued`;
+      })(),
       // A discontinued part's whole stock is tied up, not just what is above max.
       valueOf: (r) => (r.discontinued ? Number(r.stock_value) || 0 : excessOf(r)),
       qtyOf: (r) => (r.discontinued ? r.qty_on_hand || 0 : Math.max(0, (r.qty_on_hand || 0) - (r.max_stock_level || 0))),
@@ -2649,7 +2656,7 @@ function PartListView({ frame, onOpen, axis = "#64748b", grid = "#e2e8f0" }) {
                 count: c.value, money: frame.groupMoney ? c.money : null,
               }))}
               share={sharePct} moneyFirst={Boolean(frame.groupMoney)} active={pick} alert={!frame.calm}
-              caption={frame.calm ? `stock value · ${fmtInt(rows.length)} parts` : undefined}
+              caption={frame.caption || (frame.calm ? `stock value · ${fmtInt(rows.length)} parts` : undefined)}
               onPick={(n) => (frame.groupOpen ? frame.groupOpen(n) : setPick((p) => (p === n ? null : n)))}
               note={frame.groupOpen ? "Tap a card to open its parts · Back returns here" : "Tap a card to show only its parts · tap anywhere outside it to show all"} />
           ) : isBySection ? (
