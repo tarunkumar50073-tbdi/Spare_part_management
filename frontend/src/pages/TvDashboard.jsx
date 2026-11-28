@@ -504,27 +504,56 @@ function erpSummary(list) {
   };
 }
 
-function Gauge({ pct, color, label, sub, w = "13vh" }) {
-  const p = Math.max(0, Math.min(100, pct || 0));
-  const gid = `gg-${color.replace("#", "")}`;
-  const g = GRAD[color] || [color, color];
+// Stock Health as ONE gauge (28 Nov 2026: "health wala ek hi bna de"): the
+// four bands as coloured parts of one half ring, adding to 100% of the
+// counted parts, Healthy % in the middle, and a legend beside it - each line
+// opens the parts in that band, as the four gauges did.
+function HealthGauge({ bands, total, w = "13vh" }) {
+  const GAP = bands.filter((b) => b.n > 0).length > 1 ? 1.2 : 0;
+  let at = 0;
+  const parts = bands.map((b) => {
+    const len = total ? (b.n / total) * 100 : 0;
+    const seg = { ...b, start: at, len: Math.max(0, len - GAP) };
+    at += len;
+    return seg;
+  });
+  const healthy = bands[0];
+  const pct = (n) => (total ? Math.round((n / total) * 100) : 0);
   return (
-    <div className="flex flex-row landscape:flex-col items-center gap-[0.7vh] landscape:gap-0 min-w-0">
-      <svg viewBox="0 0 120 68" className="shrink-0" style={{ width: w }}>
+    <div className="flex items-center justify-center gap-[1.4vh] landscape:gap-[0.9vh] min-w-0 w-full">
+      <svg viewBox="0 0 120 68" className="shrink-0" style={{ width: w }} role="img"
+        aria-label={bands.map((b) => `${b.label} ${pct(b.n)}%`).join(", ")}>
         <defs>
-          <linearGradient id={gid} x1="0" y1="0" x2="1" y2="0">
-            <stop offset="0" stopColor={g[0]} /><stop offset="1" stopColor={g[1]} />
-          </linearGradient>
+          {parts.map((b) => {
+            const g = GRAD[b.color] || [b.color, b.color];
+            return (
+              <linearGradient key={b.label} id={`hg-${b.label}`} x1="0" y1="0" x2="1" y2="0">
+                <stop offset="0" stopColor={g[0]} /><stop offset="1" stopColor={g[1]} />
+              </linearGradient>
+            );
+          })}
         </defs>
-        <path d="M12 60 A48 48 0 0 1 108 60" fill="none" style={{ stroke: "var(--dx-gauge)" }} strokeWidth="13" strokeLinecap="round" pathLength="100" />
-        <path d="M12 60 A48 48 0 0 1 108 60" fill="none" stroke={`url(#${gid})`} strokeWidth="13" strokeLinecap="round" pathLength="100" strokeDasharray={`${p} 100`} style={{ filter: `drop-shadow(0 2px 4px ${color}66)` }} />
-        <text x="60" y="54" textAnchor="middle" fontSize="26" fontWeight="800" style={{ fill: "var(--dx-t1)" }}>{Math.round(p)}%</text>
+        <path d="M12 60 A48 48 0 0 1 108 60" fill="none" style={{ stroke: "var(--dx-gauge)" }} strokeWidth="13" pathLength="100" />
+        {parts.map((b) => b.len > 0 && (
+          <path key={b.label} d="M12 60 A48 48 0 0 1 108 60" fill="none" stroke={`url(#hg-${b.label})`} strokeWidth="13"
+            pathLength="100" strokeDasharray={`${b.len} 100`} strokeDashoffset={-b.start}
+            style={{ filter: `drop-shadow(0 2px 3px ${b.color}55)` }} />
+        ))}
+        <text x="60" y="50" textAnchor="middle" fontSize="24" fontWeight="800" style={{ fill: "var(--dx-t1)" }}>{pct(healthy.n)}%</text>
+        <text x="60" y="64" textAnchor="middle" fontSize="10" fontWeight="700" style={{ fill: healthy.color }}>Healthy</text>
       </svg>
-      <div className="min-w-0 text-left landscape:text-center landscape:-mt-[0.6vh]">
-        <div className="text-[1.3vh] landscape:text-[1.4vh] font-bold leading-tight flex items-center justify-start landscape:justify-center gap-[0.5vh]" style={{ color }}>
-          <span className="w-[1vh] h-[1vh] rounded-full inline-block shrink-0" style={{ background: color }} />{label}
-        </div>
-        <div className="text-[1.1vh] landscape:text-[1.2vh] leading-tight text-[var(--dx-t3)] whitespace-nowrap">{sub}</div>
+      <div className="min-w-0 flex flex-col gap-[0.15vh]">
+        {bands.map((b) => (
+          <Tap key={b.label} className="min-w-0 rounded-md px-[0.4vh] py-[0.1vh]" onOpen={b.open}
+            label={`${b.label}: ${fmtInt(b.n)} parts. Open the list`}>
+            <div className="flex items-center gap-[0.6vh] text-[1.25vh] landscape:text-[1.3vh] leading-tight whitespace-nowrap">
+              <span className="w-[1vh] h-[1vh] rounded-full inline-block shrink-0" style={{ background: b.color }} />
+              <span className="font-bold w-[5.6vh] landscape:w-[5.2vh]" style={{ color: b.color }}>{b.label}</span>
+              <span className="font-extrabold tabular-nums w-[3.6vh] text-right text-[var(--dx-t1)]">{pct(b.n)}%</span>
+              <span className="tabular-nums text-[var(--dx-t3)] w-[4.4vh] text-right">{fmtInt(b.n)}</span>
+            </div>
+          </Tap>
+        ))}
       </div>
     </div>
   );
@@ -1423,7 +1452,7 @@ export default function TvDashboard() {
   const tickPx = Math.max(11, Math.round((typeof window !== "undefined" ? window.innerHeight : 800) * 0.0125));
 
   return (
-    <div className="min-h-screen w-full flex flex-col gap-[0.5vh] p-[0.7vh] text-[var(--dx-t2)] transition-colors duration-300 [--dx-donut:8.4vh] landscape:[--dx-donut:12vh] [--dx-gauge-w:min(6vh,11vw)] landscape:[--dx-gauge-w:min(8.6vh,4.9vw)]" style={{ ...themeVars, background: "var(--dx-board)" }}>
+    <div className="min-h-screen w-full flex flex-col gap-[0.5vh] p-[0.7vh] text-[var(--dx-t2)] transition-colors duration-300 [--dx-donut:8.4vh] landscape:[--dx-donut:12vh] [--dx-health-w:min(11vh,30vw)] landscape:[--dx-health-w:min(10vh,6.5vw)]" style={{ ...themeVars, background: "var(--dx-board)" }}>
 
       {/* ---------- header ---------- */}
       <div className={`shrink-0 rounded-2xl px-[1.4vh] py-[0.4vh] landscape:py-[0.7vh] overflow-hidden relative ${isDay ? "text-slate-900" : "text-white"}`}
@@ -1657,23 +1686,13 @@ export default function TvDashboard() {
             : !healthBase ? <PanelState empty="No part counted yet — stock health needs a physical count" h="7vh" />
               : (
                 <>
-                  <div className="flex items-center justify-around pt-[0.3vh]">
-                    {/* --dx-gauge-w: capped by width in both orientations, so four
-                        gauges fit the full-width wall card and the one-quarter-
-                        width landscape card alike. */}
-                    {/* Each gauge opens the parts in its status (the same rows it counts). */}
-                    <Tap className="min-w-0 rounded-xl px-[0.3vh]" onOpen={openHealthy} label={`Healthy: ${fmtInt(healthy)} parts. Open the list`}>
-                      <Gauge w="var(--dx-gauge-w)" pct={(healthy / healthBase) * 100} color={STATUS.healthy} label="Healthy" sub={`${fmtInt(healthy)} Parts`} />
-                    </Tap>
-                    <Tap className="min-w-0 rounded-xl px-[0.3vh]" onOpen={openReorder} label={`Reorder: ${fmtInt(reorderN)} parts. Open the list`}>
-                      <Gauge w="var(--dx-gauge-w)" pct={(reorderN / healthBase) * 100} color={STATUS.reorder} label="Reorder" sub={`${fmtInt(reorderN)} Parts`} />
-                    </Tap>
-                    <Tap className="min-w-0 rounded-xl px-[0.3vh]" onOpen={openCritical} label={`Critical: ${fmtInt(critical)} parts. Open the list`}>
-                      <Gauge w="var(--dx-gauge-w)" pct={(critical / healthBase) * 100} color={C.red} label="Critical" sub={`${fmtInt(critical)} Parts`} />
-                    </Tap>
-                    <Tap className="min-w-0 rounded-xl px-[0.3vh]" onOpen={openExcess} label={`Excess: ${fmtInt(excess)} parts. Open the list`}>
-                      <Gauge w="var(--dx-gauge-w)" pct={(excess / healthBase) * 100} color={STATUS.above} label="Excess" sub={`${fmtInt(excess)} Parts`} />
-                    </Tap>
+                  <div className="flex items-center justify-center pt-[0.3vh]">
+                    <HealthGauge w="var(--dx-health-w)" total={healthBase} bands={[
+                      { label: "Healthy", n: healthy, color: STATUS.healthy, open: openHealthy },
+                      { label: "Reorder", n: reorderN, color: STATUS.reorder, open: openReorder },
+                      { label: "Critical", n: critical, color: C.red, open: openCritical },
+                      { label: "Excess", n: excess, color: STATUS.above, open: openExcess },
+                    ]} />
                   </div>
                 </>
               )}
