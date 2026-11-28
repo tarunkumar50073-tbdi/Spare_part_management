@@ -3011,10 +3011,7 @@ function FlowDetailView({ frame, onOpen }) {
                       style={{ background: `${t.color}22`, color: t.color }}>{i + 1}</span>
                   </td>
                   <td className={`${cell} pr-[1.4vh] bg-[var(--dx-track)] group-hover:brightness-95 max-w-[34vh]`}>
-                    <div className="flex items-center gap-[0.8vh]">
-                      <span className="font-extrabold text-[1.6vh] text-[var(--dx-t1)]">{r.part_no}</span>
-                      <span className="rounded px-[0.6vh] text-[1.1vh] font-bold text-[var(--dx-t3)] bg-[var(--dx-card,#fff)]">{r.uom}</span>
-                    </div>
+                    <div className="font-extrabold text-[1.6vh] text-[var(--dx-t1)]">{r.part_no}</div>
                     <div className="text-[1.35vh] text-[var(--dx-t3)] truncate" title={r.item_description}>{r.item_description}</div>
                   </td>
                   <td className={`${cell} pr-[1vh] bg-[var(--dx-track)] group-hover:brightness-95`}>
@@ -3051,6 +3048,9 @@ function FlowDetailView({ frame, onOpen }) {
                   </>}
                   <td className={`${cell} pr-[1vh] text-center bg-[var(--dx-track)] group-hover:brightness-95`}>
                     <span className="inline-block min-w-[4vh] rounded-full px-[1vh] py-[0.2vh] font-extrabold text-[1.5vh]" style={{ background: `${t.color}1f`, color: t.color }}>{qty(r.qty)}</span>
+                    {/* The unit beside the qty, not beside the part no. (28 Nov 2026:
+                        "part k aage nos kya laga diya"). */}
+                    {r.uom && <div className="mt-[0.2vh] text-[1.1vh] text-[var(--dx-t4)]">{r.uom === "NOS" || r.uom === "NO" ? "pcs" : r.uom.toLowerCase()}</div>}
                   </td>
                   <td className={`${cell} pr-[1vh] text-right text-[var(--dx-t3)] whitespace-nowrap bg-[var(--dx-track)] group-hover:brightness-95`}>{money(r.rate)}</td>
                   <td className={`${cell} pr-[1.4vh] text-right rounded-r-[1.2vh] bg-[var(--dx-track)] group-hover:brightness-95`}>
