@@ -2943,6 +2943,7 @@ function FlowDetailView({ frame, onOpen }) {
   const rows = cur?.rows || [];
   const t = FLOW_TABS.find((x) => x.key === tab);
   const money = (v) => (v == null ? "—" : fmtMoney(v));
+  const top = Math.max(1, ...rows.map((x) => Number(x.value) || 0));
   const qty = (v) => (v == null ? "—" : fmtInt(v));
   if (frame.loading) return <Card className="p-[1.6vh]"><PanelState state="loading" h="30vh" /></Card>;
   if (frame.error || !d) return <Card className="p-[1.6vh]"><PanelState state="error" h="30vh" /></Card>;
@@ -2985,57 +2986,82 @@ function FlowDetailView({ frame, onOpen }) {
         <div className="text-[1.3vh] text-[var(--dx-t4)] mb-[1vh]">
           {fmtIsoDay(d.from)} – {fmtIsoDay(d.to)}
         </div>
-        <table className="w-full text-[1.45vh]">
+        {/* A styled list (28 Nov 2026: "ye wala bhi attractive bna"): rank,
+            part no. over its description, each GRN / issue as a chip, the
+            value with a bar against the biggest. */}
+        <table className="w-full text-[1.45vh] border-separate" style={{ borderSpacing: "0 0.6vh" }}>
           <thead>
-            <tr className="text-left text-[1.2vh] uppercase tracking-wide text-[var(--dx-t4)] border-b border-[var(--dx-border)]">
-              <th className="py-[0.7vh] pr-[1vh]">Part No.</th><th className="pr-[1vh]">Item Description</th><th className="pr-[1vh]">UOM</th>
-              {tab === "receipt" && <th className="pr-[1vh]">GRN No. · Date · Qty · Supplier</th>}
-              {tab !== "receipt" && <th className="pr-[1vh]">When · Issue No. · To · Where used</th>}
-              {tab === "consumption" && <><th className="pr-[1vh] text-center">Qty Issued</th><th className="pr-[1vh] text-center">Qty Returned</th></>}
-              <th className="pr-[1vh] text-center">{tab === "consumption" ? "Consumed Qty" : "Qty"}</th>
-              <th className="pr-[1vh] text-right">Rate</th><th className="pr-[1vh] text-right">Value</th>
+            <tr className="text-left text-[1.2vh] uppercase tracking-wide text-[var(--dx-t4)]">
+              <th className="py-[0.7vh] pl-[1vh] pr-[1vh] w-[4vh]">#</th>
+              <th className="pr-[1vh]">Part</th>
+              <th className="pr-[1vh]">{tab === "receipt" ? "GRNs" : "Issues · where used"}</th>
+              {tab === "consumption" && <><th className="pr-[1vh] text-center">Issued</th><th className="pr-[1vh] text-center">Returned</th></>}
+              <th className="pr-[1vh] text-center">{tab === "consumption" ? "Consumed" : "Qty"}</th>
+              <th className="pr-[1vh] text-right">Rate</th><th className="pr-[1.4vh] text-right w-[16vh]">Value</th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-[var(--dx-divide)]">
-            {rows.map((r) => (
-              <tr key={r.part_id} onClick={() => onOpen({ part_id: r.part_id, part_no: r.part_no, part_name: r.item_description })}
-                className="cursor-pointer hover:bg-[var(--dx-track)] transition-colors">
-                <td className="py-[0.8vh] pr-[1vh] font-bold text-[var(--dx-t1)]">{r.part_no}</td>
-                <td className="pr-[1vh] text-[var(--dx-t2)] truncate max-w-[26vh]">{r.item_description}</td>
-                <td className="pr-[1vh] text-[var(--dx-t3)]">{r.uom}</td>
-                {tab === "receipt" && (
-                  <td className="py-[0.5vh] pr-[1vh] align-top">
-                    {(r.grns || []).map((g) => (
-                      <div key={g.grn_no || g.grn_date} className="leading-tight whitespace-nowrap" title={g.ven_name || undefined}>
-                        <span className="font-semibold text-[var(--dx-t1)]">{g.grn_no || "—"}</span>
-                        <span className="text-[1.25vh] text-[var(--dx-t3)]"> · {g.grn_date ? fmtIsoDay(g.grn_date) : "—"} · {fmtInt(g.qty)}{g.ven_name ? ` · ${g.ven_name.length > 28 ? `${g.ven_name.slice(0, 27)}…` : g.ven_name}` : ""}</span>
-                      </div>
-                    ))}
+          <tbody>
+            {rows.map((r, i) => {
+              const cell = "align-middle py-[0.9vh]";
+              return (
+                <tr key={r.part_id} onClick={() => onOpen({ part_id: r.part_id, part_no: r.part_no, part_name: r.item_description })}
+                  className="cursor-pointer group">
+                  <td className={`${cell} pl-[1vh] pr-[1vh] rounded-l-[1.2vh] bg-[var(--dx-track)] group-hover:brightness-95`} style={{ borderLeft: `0.5vh solid ${t.color}` }}>
+                    <span className="inline-flex items-center justify-center w-[3.2vh] h-[3.2vh] rounded-full text-[1.3vh] font-extrabold"
+                      style={{ background: `${t.color}22`, color: t.color }}>{i + 1}</span>
                   </td>
-                )}
-                {tab !== "receipt" && (
-                  <td className="py-[0.5vh] pr-[1vh] align-top">
-                    {(r.issues || []).map((l) => (
-                      <div key={l.id} className="leading-tight whitespace-nowrap">
-                        <span className="font-semibold text-[var(--dx-t1)]">{l.day ? fmtIsoDay(l.day) : "—"}</span>
-                        <span className="text-[1.25vh] text-[var(--dx-t3)]">
-                          {" · "}{l.issue_no} · {fmtInt(l.qty)}{l.returned ? ` (${fmtInt(l.returned)} back)` : ""} · {l.department || "—"}{l.issued_to ? ` · ${l.issued_to}` : ""}
-                        </span>
-                        <span className="text-[1.25vh] font-semibold" style={{ color: "var(--pill-blue)" }}>
-                          {l.used_where?.length
-                            ? ` · used at ${l.used_where.join(", ")}${l.used_days?.length ? ` on ${l.used_days.map(fmtIsoDay).join(", ")}` : ""}`
-                            : l.store_where ? ` · ${l.store_where}` : ""}
-                        </span>
-                      </div>
-                    ))}
+                  <td className={`${cell} pr-[1.4vh] bg-[var(--dx-track)] group-hover:brightness-95 max-w-[34vh]`}>
+                    <div className="flex items-center gap-[0.8vh]">
+                      <span className="font-extrabold text-[1.6vh] text-[var(--dx-t1)]">{r.part_no}</span>
+                      <span className="rounded px-[0.6vh] text-[1.1vh] font-bold text-[var(--dx-t3)] bg-[var(--dx-card,#fff)]">{r.uom}</span>
+                    </div>
+                    <div className="text-[1.35vh] text-[var(--dx-t3)] truncate" title={r.item_description}>{r.item_description}</div>
                   </td>
-                )}
-                {tab === "consumption" && <><td className="pr-[1vh] text-center">{qty(r.issued_qty)}</td><td className="pr-[1vh] text-center">{qty(r.returned_qty)}</td></>}
-                <td className="pr-[1vh] text-center font-semibold text-[var(--dx-t1)]">{qty(r.qty)}</td>
-                <td className="pr-[1vh] text-right text-[var(--dx-t3)]">{money(r.rate)}</td>
-                <td className="pr-[1vh] text-right font-semibold text-[var(--dx-t1)]">{money(r.value)}</td>
-              </tr>
-            ))}
+                  <td className={`${cell} pr-[1vh] bg-[var(--dx-track)] group-hover:brightness-95`}>
+                    <div className="flex flex-wrap gap-[0.5vh]">
+                      {tab === "receipt" ? (r.grns || []).map((g) => (
+                        <span key={g.grn_no || g.grn_date} title={g.ven_name || undefined}
+                          className="inline-flex items-center gap-[0.6vh] rounded-full pl-[0.3vh] pr-[1vh] py-[0.2vh] text-[1.2vh] whitespace-nowrap bg-[var(--dx-card,#fff)]"
+                          style={{ border: `1px solid ${t.color}44` }}>
+                          <span className="rounded-full px-[0.8vh] py-[0.1vh] font-bold text-white" style={{ background: t.color }}>{g.grn_no || "—"}</span>
+                          <span className="text-[var(--dx-t2)] font-semibold">{g.grn_date ? fmtIsoDay(g.grn_date) : "—"}</span>
+                          <span className="font-bold text-[var(--dx-t1)]">×{fmtInt(g.qty)}</span>
+                          {g.ven_name && <span className="text-[var(--dx-t3)] max-w-[18vh] truncate">{g.ven_name}</span>}
+                        </span>
+                      )) : (r.issues || []).map((l) => (
+                        <span key={l.id}
+                          className="inline-flex items-center gap-[0.6vh] rounded-full pl-[0.3vh] pr-[1vh] py-[0.2vh] text-[1.2vh] whitespace-nowrap bg-[var(--dx-card,#fff)]"
+                          style={{ border: `1px solid ${t.color}44` }}>
+                          <span className="rounded-full px-[0.8vh] py-[0.1vh] font-bold text-white" style={{ background: t.color }}>{l.day ? fmtIsoDay(l.day) : "—"}</span>
+                          <span className="font-bold text-[var(--dx-t1)]">×{fmtInt(l.qty)}{l.returned ? ` (${fmtInt(l.returned)} back)` : ""}</span>
+                          <span className="text-[var(--dx-t2)]">{l.department || "—"}{l.issued_to ? ` · ${l.issued_to}` : ""}</span>
+                          {(l.used_where?.length || l.store_where) && (
+                            <span className="font-semibold" style={{ color: "var(--pill-blue)" }}>
+                              {l.used_where?.length ? `📍 ${l.used_where.join(", ")}${l.used_days?.length ? ` · ${l.used_days.map(fmtIsoDay).join(", ")}` : ""}` : `📍 ${l.store_where}`}
+                            </span>
+                          )}
+                          <span className="text-[var(--dx-t4)]">{l.issue_no}</span>
+                        </span>
+                      ))}
+                    </div>
+                  </td>
+                  {tab === "consumption" && <>
+                    <td className={`${cell} pr-[1vh] text-center bg-[var(--dx-track)] group-hover:brightness-95`}>{qty(r.issued_qty)}</td>
+                    <td className={`${cell} pr-[1vh] text-center bg-[var(--dx-track)] group-hover:brightness-95`}>{qty(r.returned_qty)}</td>
+                  </>}
+                  <td className={`${cell} pr-[1vh] text-center bg-[var(--dx-track)] group-hover:brightness-95`}>
+                    <span className="inline-block min-w-[4vh] rounded-full px-[1vh] py-[0.2vh] font-extrabold text-[1.5vh]" style={{ background: `${t.color}1f`, color: t.color }}>{qty(r.qty)}</span>
+                  </td>
+                  <td className={`${cell} pr-[1vh] text-right text-[var(--dx-t3)] whitespace-nowrap bg-[var(--dx-track)] group-hover:brightness-95`}>{money(r.rate)}</td>
+                  <td className={`${cell} pr-[1.4vh] text-right rounded-r-[1.2vh] bg-[var(--dx-track)] group-hover:brightness-95`}>
+                    <div className="font-extrabold text-[1.65vh] text-[var(--dx-t1)] whitespace-nowrap">{money(r.value)}</div>
+                    <div className="mt-[0.4vh] ml-auto h-[0.6vh] w-[12vh] rounded-full bg-[var(--dx-card,#fff)] overflow-hidden">
+                      <div className="h-full rounded-full ml-auto" style={{ width: `${Math.max(2, ((Number(r.value) || 0) / top) * 100)}%`, background: gradCss(t.color, 90) }} />
+                    </div>
+                  </td>
+                </tr>
+              );
+            })}
             {!rows.length && <tr><td colSpan={9} className="py-[3vh] text-center text-[var(--dx-t4)] text-[1.6vh]">No {t.label.toLowerCase()} in this period</td></tr>}
           </tbody>
         </table>
