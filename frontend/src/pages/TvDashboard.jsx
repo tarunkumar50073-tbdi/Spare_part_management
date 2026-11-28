@@ -2396,9 +2396,11 @@ function GroupCards({ items, share, moneyFirst, active, onPick, note }) {
   return (
     <div className="h-full overflow-auto pr-[0.4vh]">
       <div className="flex items-baseline gap-[1vh] mb-[0.8vh]">
-        <span className="dx-radiant text-[2.6vh] font-extrabold text-[var(--dx-t1)] tabular-nums">
-          {moneyFirst ? fmtMoney(moneyTotal) : fmtInt(parts)}
-        </span>
+        {moneyFirst
+          ? <span className="money-alert text-[2.6vh] font-extrabold tabular-nums inline-flex items-center gap-[0.6vh]">
+              <span aria-hidden="true">⚠</span>{fmtMoney(moneyTotal)}
+            </span>
+          : <span className="dx-radiant text-[2.6vh] font-extrabold text-[var(--dx-t1)] tabular-nums">{fmtInt(parts)}</span>}
         <span className="text-[1.35vh] text-[var(--dx-t3)]">{moneyFirst ? `tied up · ${fmtInt(parts)} parts` : `parts in ${fmtInt(items.length)} groups`}</span>
       </div>
       <div className="flex h-[1.6vh] rounded-full overflow-hidden bg-[var(--dx-track)] mb-[0.6vh]">
