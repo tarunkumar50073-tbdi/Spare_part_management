@@ -830,6 +830,86 @@ class SpareManagementService:
         return {"from": first.isoformat(), "to": last.isoformat(), "granularity": gran, "points": points,
                 "total": {"in_value": _money(tin), "out_value": _money(tout), "use_value": _money(tuse)}}
 
+    # What opens from the Receipt · Issue · Consumption panel (28 Nov 2026:
+    # "issue, receipt and consumption ka data alag alag dikhe and qty bhi and
+    # value bhi"): the three lists apart, part-wise, each with qty and value,
+    # read by the graph's own rules so their totals are the bars' totals.
+    def movement_detail(self, store_code, date_from, date_to, section_id=None, section_ids=None):
+        try:
+            first = date.fromisoformat(str(date_from)[:10])
+            last = date.fromisoformat(str(date_to)[:10])
+        except ValueError:
+            raise BadRequestError("from and to must be dates (YYYY-MM-DD)")
+        if last < first:
+            raise BadRequestError("The To date is before the From date")
+        if (last - first).days > 3700:
+            raise BadRequestError("Pick at most 10 years")
+        offset = _local_offset()
+        scope = _sec_tuple(section_id, section_ids)
+        R, L = ReceivingRegister, SpareStockLedger
+        rate = lambda p: float(p.unit_price) if p.unit_price is not None else None
+
+        def part_row(p):
+            return {"part_id": p.id, "part_no": p.part_no, "item_description": p.part_name,
+                    "uom": p.uom, "section_id": p.section_id, "rate": rate(p)}
+
+        # Receipt: the ERP GRN lines (receipt qty), as the green bars.
+        rec = {}
+        for r, p in (db.session.query(R, Part).select_from(Part).join(R, R.item_cd == Part.part_no)
+                     .filter(Part.store_code == store_code, R.grn_date >= first, R.grn_date <= last, *scope)):
+            e = rec.setdefault(p.id, {**part_row(p), "qty": 0.0, "lines": 0, "grns": set()})
+            e["qty"] += float(r.receipt_qty or 0)
+            e["lines"] += 1
+            if r.grn_no:
+                e["grns"].add(r.grn_no)
+        # Issue and return: the app's ledger on the plant clock, as the red / purple bars.
+        start = datetime.combine(first, datetime.min.time()) - offset
+        end = datetime.combine(last + timedelta(days=1), datetime.min.time()) - offset
+        iss, ret = {}, {}
+        for e_, p in (db.session.query(L, Part).join(Part, Part.id == L.part_id)
+                      .filter(Part.store_code == store_code, L.txn_type.in_(("ISSUE", "RETURN")),
+                              L.created_at >= start, L.created_at < end, *scope)):
+            book = iss if e_.txn_type == "ISSUE" else ret
+            e = book.setdefault(p.id, {**part_row(p), "qty": 0.0, "lines": 0})
+            e["qty"] += abs(float(e_.qty_delta or 0))
+            e["lines"] += 1
+
+        def valued(e):
+            e["qty"] = round(e["qty"], 2)
+            e["value"] = _money(e["qty"] * e["rate"]) if e["rate"] is not None else None
+            return e
+
+        receipt = []
+        for e in rec.values():
+            e["grn_count"] = len(e.pop("grns"))
+            receipt.append(valued(e))
+        issue = [valued(e) for e in iss.values()]
+        use = []
+        for pid in set(iss) | set(ret):
+            i, r_ = iss.get(pid), ret.get(pid)
+            base = dict(i or r_)
+            iq = i["qty"] if i else 0.0
+            rq = r_["qty"] if r_ else 0.0
+            base.update(issued_qty=round(iq, 2), returned_qty=round(rq, 2), qty=round(max(iq - rq, 0), 2),
+                        lines=(i["lines"] if i else 0))
+            base["value"] = _money(base["qty"] * base["rate"]) if base["rate"] is not None else None
+            base["issued_value"] = _money(iq * base["rate"]) if base["rate"] is not None else None
+            base["returned_value"] = _money(rq * base["rate"]) if base["rate"] is not None else None
+            use.append(base)
+
+        def pack(rows):
+            rows.sort(key=lambda x: (-(x.get("value") or 0), -(x.get("qty") or 0), x["part_no"] or ""))
+            return {"rows": rows, "parts": len(rows), "lines": sum(x.get("lines") or 0 for x in rows),
+                    "qty": round(sum(x.get("qty") or 0 for x in rows), 2),
+                    "value": _money(sum(x.get("value") or 0 for x in rows)),
+                    "unrated": sum(1 for x in rows if x.get("rate") is None)}
+
+        out = {"from": first.isoformat(), "to": last.isoformat(),
+               "receipt": pack(receipt), "issue": pack(issue), "consumption": pack(use)}
+        out["consumption"]["returned_qty"] = round(sum(x["returned_qty"] for x in use), 2)
+        out["consumption"]["returned_value"] = _money(sum(x.get("returned_value") or 0 for x in use))
+        return out
+
     def _movement(self, store_code, section_id, section_ids, as_of, offset, erp, unrated_parts):
         """Monthly IN against OUT in rupees for the last six plant months. IN is
         what the plant received (the ERP GRN register); OUT is what the store

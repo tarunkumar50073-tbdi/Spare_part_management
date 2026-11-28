@@ -1276,6 +1276,11 @@ export default function TvDashboard() {
   const openMonth = (i, side = "both") => {
     const m = movement?.months?.[i];
     if (!m) return undefined;
+    if (side !== "list") {
+      const label = `${m.label || monthLabel(m.period)} ${String(m.period || "").slice(0, 4)}`.trim();
+      const [from, to] = monthSpan(m.period);
+      return openFlow(from, to, label, side === "out" ? "issue" : side === "use" ? "consumption" : "receipt");
+    }
     const month = `${m.label || monthLabel(m.period)} ${String(m.period || "").slice(0, 4)}`.trim();
     const title = side === "in" ? `Receipt · ${month} (ERP GRN)` : side === "out" ? `Issue · ${month}` : `Receipt vs Issue · ${month}`;
     const sides = (side === "both" ? ["in", "out"] : [side]).filter((s) => (s === "in" ? m.in_value : m.out_value) != null);
@@ -1292,6 +1297,28 @@ export default function TvDashboard() {
           : null)),
       note: `${says.join(" · ")}. Tap a row for that part's history.`,
     });
+  };
+  // Receipt, Issue and Consumption apart, part-wise with qty and value (28 Nov
+  // 2026: "ise kholne par issue, recept and cosumption ka data alag alag dikhe
+  // and qty bhi and value bhi"), for the panel's range or one month.
+  const openFlow = (from, to, label, tab = "receipt") => openAsync(
+    { kind: "flowDetail", title: `Receipt · Issue · Consumption · ${label}`, tab, data: null },
+    () => managementService.movementDetail(STORE, from, to, moveSec, { silent: true })
+      .then((r) => ({ data: r.data.data })),
+  );
+  const monthSpan = (period) => {
+    const [y, mo] = String(period).split("-").map(Number);
+    const last = new Date(y, mo, 0).getDate();
+    return [`${period}-01`, `${period}-${String(last).padStart(2, "0")}`];
+  };
+  const openFlowNow = () => {
+    if (moveRange && moveQ.data) return openFlow(moveQ.data.from, moveQ.data.to, moveNow);
+    const months = movement?.months || [];
+    if (!months.length) return undefined;
+    const a = months[0];
+    const b = months[months.length - 1];
+    return openFlow(monthSpan(a.period)[0], monthSpan(b.period)[1],
+      `${a.label || monthLabel(a.period)} – ${b.label || monthLabel(b.period)}`);
   };
   // A bar opens its own side (the month's band under it is not reached).
   const onMoveBar = (side) => (d, _i, e) => {
@@ -1836,7 +1863,7 @@ export default function TvDashboard() {
             store: "receipt, issue, consumption 1 hi graph me"): the month's
             Issue & Consumption card made room for the Quarterly Inventory. */}
         <PanelHead tight icon={ArrowLeftRight} color={C.green} title="Receipt · Issue · Consumption · ₹"
-          short="Receipt · Issue · Use ₹" action="Movements" onAction={openMovements} />
+          short="Receipt · Issue · Use ₹" action="View Details" onAction={openFlowNow} />
         {mgState !== "ok" || !movement ? <PanelState state={mgState === "ok" ? "error" : mgState} onRetry={reload} h="8.8vh" />
           : !moveHasData ? <PanelState h="8.8vh" empty="No receipt or issue on record yet" />
             : (
@@ -1876,7 +1903,7 @@ export default function TvDashboard() {
                       <Bar dataKey="out" name="Issue" fill={STATUS.out} radius={[4, 4, 0, 0]} maxBarSize={tickPx * 2} isAnimationActive={false}
                         cursor={moveMonthly ? "pointer" : undefined} onClick={moveMonthly ? onMoveBar("out") : undefined} activeBar={{ fillOpacity: 0.8, stroke: axisColor, strokeWidth: 1 }} minPointSize={tapSliver} />
                       <Bar dataKey="use" name="Consumption (issue − return)" fill={C.purple} radius={[4, 4, 0, 0]} maxBarSize={tickPx * 2} isAnimationActive={false}
-                        cursor={moveMonthly ? "pointer" : undefined} onClick={moveMonthly ? onMoveBar("out") : undefined} activeBar={{ fillOpacity: 0.8, stroke: axisColor, strokeWidth: 1 }} minPointSize={tapSliver} />
+                        cursor={moveMonthly ? "pointer" : undefined} onClick={moveMonthly ? onMoveBar("use") : undefined} activeBar={{ fillOpacity: 0.8, stroke: axisColor, strokeWidth: 1 }} minPointSize={tapSliver} />
                     </BarChart>
                   </ResponsiveContainer>
                 </div>
@@ -2065,6 +2092,8 @@ export default function TvDashboard() {
                     ? <PartHistoryView frame={f} axis={axisColor} grid={gridColor} />
                     : f.kind === "valueTrend"
                     ? <ValueTrendView frame={f} axis={axisColor} grid={gridColor} />
+                    : f.kind === "flowDetail"
+                    ? <FlowDetailView frame={f} onOpen={openHistory} />
                     : f.kind === "txnList"
                       ? <TxnListView frame={f} onOpen={openHistory} axis={axisColor} grid={gridColor} />
                       : f.kind === "erpGap"
@@ -2698,6 +2727,87 @@ function PartHistoryView({ frame, axis = "#64748b", grid = "#e2e8f0" }) {
           </tbody>
         </table>
         )}
+      </Card>
+    </div>
+  );
+}
+
+// Receipt · Issue · Consumption apart (28 Nov 2026): three figure cards
+// (value, qty, parts) that switch the part-wise list under them.
+const FLOW_TABS = [
+  { key: "receipt", label: "Receipt", color: "#059669", note: "ERP GRN lines (receipt qty) at today's rate" },
+  { key: "issue", label: "Issue", color: "#e11d48", note: "issues in the app at today's rate" },
+  { key: "consumption", label: "Consumption", color: "#7c3aed", note: "issued less returned in the same period, at today's rate" },
+];
+function FlowDetailView({ frame, onOpen }) {
+  const [tab, setTab] = useState(frame.tab || "receipt");
+  const d = frame.data;
+  const cur = d?.[tab];
+  const rows = cur?.rows || [];
+  const t = FLOW_TABS.find((x) => x.key === tab);
+  const money = (v) => (v == null ? "—" : fmtMoney(v));
+  const qty = (v) => (v == null ? "—" : fmtInt(v));
+  if (frame.loading) return <Card className="p-[1.6vh]"><PanelState state="loading" h="30vh" /></Card>;
+  if (frame.error || !d) return <Card className="p-[1.6vh]"><PanelState state="error" h="30vh" /></Card>;
+  return (
+    <div className="flex flex-col gap-[1.4vh] h-full">
+      <div className="grid grid-cols-3 gap-[1.2vh]">
+        {FLOW_TABS.map((x) => {
+          const v = d[x.key] || {};
+          const on = x.key === tab;
+          return (
+            <Card key={x.key} className="p-0">
+              <button type="button" onClick={() => setTab(x.key)}
+                className={`w-full text-left rounded-xl p-[1.4vh] border-2 transition-colors ${on ? "" : "border-transparent hover:bg-[var(--dx-track)]"}`}
+                style={on ? { borderColor: x.color } : undefined}>
+                <div className="flex items-center gap-[0.8vh] text-[1.7vh] font-bold" style={{ color: x.color }}>
+                  <span className="w-[1.3vh] h-[1.3vh] rounded-sm" style={{ background: x.color }} />{x.label}
+                </div>
+                <div className="mt-[0.6vh] text-[2.6vh] font-extrabold text-[var(--dx-t1)] tabular-nums">{money(v.value)}</div>
+                <div className="text-[1.4vh] text-[var(--dx-t3)] tabular-nums">
+                  Qty {qty(v.qty)} · {fmtInt(v.parts || 0)} parts{x.key === "consumption" && v.returned_qty ? ` · ${qty(v.returned_qty)} returned` : ""}
+                </div>
+              </button>
+            </Card>
+          );
+        })}
+      </div>
+      <Card className="p-[1.6vh] overflow-auto flex-1">
+        <h3 className="dx-radiant text-[1.8vh] font-bold text-[var(--dx-t1)] mb-[0.3vh]">
+          {t.label} · {fmtInt(rows.length)} parts · tap a row for that part&apos;s history
+        </h3>
+        <div className="text-[1.3vh] text-[var(--dx-t4)] mb-[1vh]">
+          {fmtIsoDay(d.from)} – {fmtIsoDay(d.to)} · {t.note}{cur?.unrated ? ` · ${fmtInt(cur.unrated)} part(s) have no rate, so no value` : ""} · the qty total adds parts of different units
+        </div>
+        <table className="w-full text-[1.45vh]">
+          <thead>
+            <tr className="text-left text-[1.2vh] uppercase tracking-wide text-[var(--dx-t4)] border-b border-[var(--dx-border)]">
+              <th className="py-[0.7vh] pr-[1vh]">Part No.</th><th className="pr-[1vh]">Item Description</th><th className="pr-[1vh]">UOM</th>
+              {tab === "receipt" && <th className="pr-[1vh] text-center">GRNs</th>}
+              {tab === "issue" && <th className="pr-[1vh] text-center">Issues</th>}
+              {tab === "consumption" && <><th className="pr-[1vh] text-center">Qty Issued</th><th className="pr-[1vh] text-center">Qty Returned</th></>}
+              <th className="pr-[1vh] text-center">{tab === "consumption" ? "Consumed Qty" : "Qty"}</th>
+              <th className="pr-[1vh] text-right">Rate</th><th className="pr-[1vh] text-right">Value</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-[var(--dx-divide)]">
+            {rows.map((r) => (
+              <tr key={r.part_id} onClick={() => onOpen({ part_id: r.part_id, part_no: r.part_no, part_name: r.item_description })}
+                className="cursor-pointer hover:bg-[var(--dx-track)] transition-colors">
+                <td className="py-[0.8vh] pr-[1vh] font-bold text-[var(--dx-t1)]">{r.part_no}</td>
+                <td className="pr-[1vh] text-[var(--dx-t2)] truncate max-w-[26vh]">{r.item_description}</td>
+                <td className="pr-[1vh] text-[var(--dx-t3)]">{r.uom}</td>
+                {tab === "receipt" && <td className="pr-[1vh] text-center">{fmtInt(r.grn_count)}</td>}
+                {tab === "issue" && <td className="pr-[1vh] text-center">{fmtInt(r.lines)}</td>}
+                {tab === "consumption" && <><td className="pr-[1vh] text-center">{qty(r.issued_qty)}</td><td className="pr-[1vh] text-center">{qty(r.returned_qty)}</td></>}
+                <td className="pr-[1vh] text-center font-semibold text-[var(--dx-t1)]">{qty(r.qty)}</td>
+                <td className="pr-[1vh] text-right text-[var(--dx-t3)]">{money(r.rate)}</td>
+                <td className="pr-[1vh] text-right font-semibold text-[var(--dx-t1)]">{money(r.value)}</td>
+              </tr>
+            ))}
+            {!rows.length && <tr><td colSpan={9} className="py-[3vh] text-center text-[var(--dx-t4)] text-[1.6vh]">No {t.label.toLowerCase()} in this period</td></tr>}
+          </tbody>
+        </table>
       </Card>
     </div>
   );

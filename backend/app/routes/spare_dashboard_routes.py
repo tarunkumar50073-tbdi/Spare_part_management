@@ -79,6 +79,20 @@ def movement_range():
         section_id=_section_id(), section_ids=_section_ids()))
 
 
+@bp.route("/movement/detail", methods=["GET"])
+@permission_required(("spare_store", "live_dashboard", "action_tracker"), "view")
+def movement_detail():
+    """Receipt, Issue and Consumption apart, part-wise with qty and value, for a
+    From–To range — what opens from the Live Board's movement panel."""
+    code = request.args.get("store_code")
+    if not code:
+        raise BadRequestError("store_code is required")
+    require_store_access(code)
+    return success_response(management_service.movement_detail(
+        code, request.args.get("from"), request.args.get("to"),
+        section_id=_section_id(), section_ids=_section_ids()))
+
+
 @bp.route("/management/list", methods=["GET"])
 # The Live Board's drill behind a figure — read by the wallboard login too.
 @permission_required(("spare_store", "live_dashboard", "action_tracker"), "view")

@@ -541,6 +541,18 @@ def test_movement_months_in_and_out():
     assert years["granularity"] == "year" and len(years["points"]) == 5
     with pytest.raises(BadRequestError):
         svc.movement_range(STORE, today, today - timedelta(days=1))
+    # What opens from the panel (28 Nov 2026): the three lists apart, part-wise,
+    # qty and value, adding to the graph's own totals for the same range.
+    det = svc.movement_detail(STORE, months[0], today, section_id=sec.id)
+    rng = svc.movement_range(STORE, months[0], today, section_id=sec.id)
+    assert det["receipt"]["value"] == rng["total"]["in_value"] == 150.0
+    assert det["issue"]["value"] == rng["total"]["out_value"] == 100.0
+    assert det["consumption"]["value"] == rng["total"]["use_value"]
+    assert det["receipt"]["qty"] == 13.0 and det["issue"]["qty"] == 6.0
+    assert {r["part_no"] for r in det["issue"]["rows"]} == {rated.part_no, bare.part_no}
+    assert det["issue"]["unrated"] == 1 and det["receipt"]["unrated"] == 1
+    with pytest.raises(BadRequestError):
+        svc.movement_detail(STORE, today, today - timedelta(days=1))
     assert mv["unrated_parts"] == 1
     assert set(mv["erp"]) == {"synced_at", "newest_grn_date", "coverage_from"}
     assert mv["erp"]["coverage_from"] <= (months[0] - timedelta(days=1)).isoformat()

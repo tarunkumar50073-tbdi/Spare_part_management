@@ -14,6 +14,10 @@ export const managementService = {
   // Receipt · Issue · Consumption for a From–To range: { granularity, points, total }.
   movement: (storeCode, from, to, sectionId, opts = {}) =>
     api.get("/dashboard/spare/movement", { params: { store_code: storeCode, from, to, section_id: sectionId ?? undefined }, ...opts }),
+  // Receipt, Issue and Consumption apart, part-wise with qty and value:
+  // { receipt, issue, consumption } each { rows, parts, lines, qty, value }.
+  movementDetail: (storeCode, from, to, sectionId, opts = {}) =>
+    api.get("/dashboard/spare/movement/detail", { params: { store_code: storeCode, from, to, section_id: sectionId ?? undefined }, ...opts }),
   saveTrackerItem: (storeCode, key, payload) =>
     api.put(`/dashboard/spare/action-tracker/${key}`, { store_code: storeCode, ...payload }),
   // The rows behind one Live Board figure, read by that figure's own rule:
