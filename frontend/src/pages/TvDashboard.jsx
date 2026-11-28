@@ -1257,7 +1257,7 @@ export default function TvDashboard() {
   const agingAges = asObj(aging?.part_ages);
   const agingSince = aging?.horizon ? fmtIsoDay(aging.horizon) : null;
   const ageTitle = (b) => `Excess Aging — ${b.key === "none" && agingSince ? `No inward since ${agingSince}` : b.label}`;
-  const openAgeBands = (keys, title) => {
+  const openAgeBands = (keys, title, push, chartOpts) => {
     if (!agingBands) {
       return openNoList(title, "The parts behind this band come with the updated server — the list opens after the app's server has restarted.");
     }
@@ -1269,10 +1269,24 @@ export default function TvDashboard() {
     const list = rows.filter((r) => want.has(agingBands[r.part_id]))
       .map((r) => ({ ...r, age_days: ageOf(r).days ?? null, last_inward: ageOf(r).last_inward ?? null }))
       .sort((a, b) => (waited(b) - waited(a)) || (excessOf(b) - excessOf(a)));
-    return openParts({ title, rows: list, valueLabel: "Excess ₹", valueOf: excessOf, valueFmt: fmtMoney, top10: true,
-      ageCol: agingAges ? { horizonDays: aging?.horizon_days, since: agingSince } : null });
+    return openParts({ title, rows: list, valueLabel: "Excess ₹", valueOf: excessOf, valueFmt: fmtMoney, top10: !chartOpts,
+      qtyLabel: "Excess Qty", qtyOf: (r) => Math.max(0, (r.qty_on_hand || 0) - (r.max_stock_level || 0)),
+      ageCol: agingAges ? { horizonDays: aging?.horizon_days, since: agingSince } : null, ...(chartOpts || {}) }, push);
   };
-  const openAgingAll = () => openAgeBands((aging?.buckets || []).map((b) => b.key), "Excess Aging — all excess parts");
+  // All excess parts, grouped on the left by how long they have waited, each
+  // band with its parts and ₹ tied up (28 Nov 2026: "tied up me view detail me
+  // bhi kitne din se pending and kitni value"); a band opens its own list.
+  const openAgingAll = () => {
+    const buckets = aging?.buckets || [];
+    const nameOf = (key) => { const b = buckets.find((x) => x.key === key); return b ? (b.key === "none" && agingSince ? `No inward since ${agingSince}` : b.label) : "—"; };
+    const tone = { "0-30": STATUS.healthy, "31-90": C.amber, "91+": C.red, none: "#be123c" };
+    return openAgeBands(buckets.map((b) => b.key), "Excess Aging — all excess parts", false, {
+      chart: "byType", chartTitle: "Pending since (last ERP inward)", allGroups: true, groupMoney: true,
+      groupOf: (r) => nameOf(agingBands?.[r.part_id]), groupOrder: buckets.map((b) => nameOf(b.key)),
+      groupColor: (n) => tone[(buckets.find((b) => nameOf(b.key) === n) || {}).key] || "#94a3b8",
+      groupOpen: (n) => { const b = buckets.find((x) => nameOf(x.key) === n); if (b) openAgeBands([b.key], ageTitle(b), true); },
+    });
+  };
   // The management block's lists (in / out of a month, a department's
   // issues), in this view's section scope unless `storeWide`. null =
   // the call failed, so the drill says so instead of "no movements".
@@ -2375,9 +2389,16 @@ function PartListView({ frame, onOpen, axis = "#64748b", grid = "#e2e8f0" }) {
   // "View Details": by health band).
   const groupOf = frame.groupOf || ((r) => r.sub_category || "Others");
   const byType = (() => {
-    const by = {};
-    rows.forEach((r) => { const c = groupOf(r); by[c] = (by[c] || 0) + 1; });
-    return Object.entries(by).sort((a, b) => b[1] - a[1]).slice(0, frame.allGroups ? 999 : 10).map(([name, value]) => ({ name, value }));
+    const by = {}, money = {};
+    rows.forEach((r) => {
+      const c = groupOf(r);
+      by[c] = (by[c] || 0) + 1;
+      if (frame.groupMoney) money[c] = (money[c] || 0) + (Number(valueOf(r)) || 0);
+    });
+    const order = frame.groupOrder;
+    return Object.entries(by)
+      .sort((a, b) => (order ? order.indexOf(a[0]) - order.indexOf(b[0]) : b[1] - a[1]))
+      .slice(0, frame.allGroups ? 999 : 10).map(([name, value]) => ({ name, value, money: money[name] || 0 }));
   })();
   const bySection = (() => {
     const by = {};
@@ -2501,6 +2522,7 @@ function PartListView({ frame, onOpen, axis = "#64748b", grid = "#e2e8f0" }) {
                       <span className="block h-full rounded-full" style={{ width: `${Math.max(3, (c.value / (chartData[0]?.value || 1)) * 100)}%`, background: gradCss(col, 90) }} />
                     </span>
                     <span className="dx-radiant font-bold text-[var(--dx-t1)] whitespace-nowrap w-[8vh] text-right">{fmtInt(c.value)}</span>
+                    {frame.groupMoney && <span className="font-semibold whitespace-nowrap w-[10vh] text-right" style={{ color: "var(--pill-red)" }}>{fmtMoney(c.money)}</span>}
                     <span className="w-[5vh] text-right text-[var(--dx-t4)]">{sharePct(c.value)}</span>
                   </button>
                 );
