@@ -869,7 +869,7 @@ class SpareManagementService:
         # Issue and return: the app's ledger on the plant clock, as the red / purple bars.
         start = datetime.combine(first, datetime.min.time()) - offset
         end = datetime.combine(last + timedelta(days=1), datetime.min.time()) - offset
-        iss, ret = {}, {}
+        iss, ret, issue_rows = {}, {}, []
         for e_, p in (db.session.query(L, Part).join(Part, Part.id == L.part_id)
                       .filter(Part.store_code == store_code, L.txn_type.in_(("ISSUE", "RETURN")),
                               L.created_at >= start, L.created_at < end, *scope)):
@@ -877,6 +877,13 @@ class SpareManagementService:
             e = book.setdefault(p.id, {**part_row(p), "qty": 0.0, "lines": 0})
             e["qty"] += abs(float(e_.qty_delta or 0))
             e["lines"] += 1
+            if e_.txn_type == "ISSUE":
+                issue_rows.append(e_)
+        # When and where (28 Nov 2026: "consumption kahan hua ye nhi dikha rha
+        # and kab hua"): every issue of the part in the range - its day, issue
+        # no., department, person, what came back - and where the department
+        # app says it was used (line / machine, day), when it says so.
+        lines_of = self._issue_lines(issue_rows, offset)
 
         def valued(e):
             e["qty"] = round(e["qty"], 2)
@@ -890,6 +897,8 @@ class SpareManagementService:
             e["grn_count"] = len(grns)
             receipt.append(valued(e))
         issue = [valued(e) for e in iss.values()]
+        for e in issue:
+            e["issues"] = lines_of.get(e["part_id"], [])
         use = []
         for pid in set(iss) | set(ret):
             i, r_ = iss.get(pid), ret.get(pid)
@@ -901,6 +910,7 @@ class SpareManagementService:
             base["value"] = _money(base["qty"] * base["rate"]) if base["rate"] is not None else None
             base["issued_value"] = _money(iq * base["rate"]) if base["rate"] is not None else None
             base["returned_value"] = _money(rq * base["rate"]) if base["rate"] is not None else None
+            base["issues"] = lines_of.get(pid, [])
             use.append(base)
 
         def pack(rows):
@@ -915,6 +925,41 @@ class SpareManagementService:
         out["consumption"]["returned_qty"] = round(sum(x["returned_qty"] for x in use), 2)
         out["consumption"]["returned_value"] = _money(sum(x.get("returned_value") or 0 for x in use))
         return out
+
+    @staticmethod
+    def _issue_lines(issue_rows, offset):
+        """{part id: [one line per issue, newest first]} - day (plant clock),
+        issue no., department, issued to, qty, returned, the store's line /
+        machine when it has one, and the department app's use (where, day)."""
+        from collections import defaultdict
+        if not issue_rows:
+            return {}
+        L = SpareStockLedger
+        ids = [i.id for i in issue_rows]
+        back = dict(db.session.query(L.return_of_id, func.sum(L.qty_delta))
+                    .filter(L.txn_type == "RETURN", L.return_of_id.in_(ids))
+                    .group_by(L.return_of_id).all())
+        back = {k: abs(float(v or 0)) for k, v in back.items()}
+        try:
+            from app.services.usage_service import usage_for_issues
+            used, _ = usage_for_issues(issue_rows, back)
+        except Exception:                       # a department DB down: no use shown, no error
+            used = {}
+        out = defaultdict(list)
+        for i in sorted(issue_rows, key=lambda x: (x.created_at, x.id), reverse=True):
+            u = used.get(i.id) or {}
+            store_where = " / ".join(str(x).strip() for x in (i.line_name, i.machine) if x and str(x).strip())
+            out[i.part_id].append({
+                "id": i.id, "issue_no": i.issue_no or f"#{i.id}",
+                "day": (_utc_naive(i.created_at) + offset).date().isoformat() if i.created_at else None,
+                "department": i.department, "issued_to": i.issued_to,
+                "qty": abs(float(i.qty_delta or 0)), "returned": round(back.get(i.id, 0.0), 2),
+                "store_where": store_where or None,
+                "used": u.get("used") or 0.0, "used_where": [w for w in u.get("where", []) if w and w != "—"],
+                "used_days": [d.isoformat() if hasattr(d, "isoformat") else str(d) for d in u.get("days", [])],
+                "remarks": i.remarks,
+            })
+        return dict(out)
 
     def _movement(self, store_code, section_id, section_ids, as_of, offset, erp, unrated_parts):
         """Monthly IN against OUT in rupees for the last six plant months. IN is

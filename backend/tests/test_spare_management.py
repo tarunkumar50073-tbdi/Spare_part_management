@@ -552,6 +552,10 @@ def test_movement_months_in_and_out():
     assert {r["part_no"] for r in det["issue"]["rows"]} == {rated.part_no, bare.part_no}
     assert det["issue"]["unrated"] == 1 and det["receipt"]["unrated"] == 1
     assert all(r["grn_count"] == len(r["grns"]) and all(g["grn_no"] for g in r["grns"]) for r in det["receipt"]["rows"])
+    # When and where: one line per issue, with its day and department.
+    lines = [l for r in det["consumption"]["rows"] for l in r["issues"]]
+    assert len(lines) == 2 and all(l["day"] and l["department"] == "Maintenance" for l in lines)
+    assert sorted(l["qty"] for l in lines) == [2.0, 4.0]
     with pytest.raises(BadRequestError):
         svc.movement_detail(STORE, today, today - timedelta(days=1))
     assert mv["unrated_parts"] == 1

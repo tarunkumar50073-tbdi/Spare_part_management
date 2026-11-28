@@ -2819,7 +2819,7 @@ function FlowDetailView({ frame, onOpen }) {
             <tr className="text-left text-[1.2vh] uppercase tracking-wide text-[var(--dx-t4)] border-b border-[var(--dx-border)]">
               <th className="py-[0.7vh] pr-[1vh]">Part No.</th><th className="pr-[1vh]">Item Description</th><th className="pr-[1vh]">UOM</th>
               {tab === "receipt" && <th className="pr-[1vh]">GRN No. · Date · Qty · Supplier</th>}
-              {tab === "issue" && <th className="pr-[1vh] text-center">Issues</th>}
+              {tab !== "receipt" && <th className="pr-[1vh]">When · Issue No. · To · Where used</th>}
               {tab === "consumption" && <><th className="pr-[1vh] text-center">Qty Issued</th><th className="pr-[1vh] text-center">Qty Returned</th></>}
               <th className="pr-[1vh] text-center">{tab === "consumption" ? "Consumed Qty" : "Qty"}</th>
               <th className="pr-[1vh] text-right">Rate</th><th className="pr-[1vh] text-right">Value</th>
@@ -2842,7 +2842,23 @@ function FlowDetailView({ frame, onOpen }) {
                     ))}
                   </td>
                 )}
-                {tab === "issue" && <td className="pr-[1vh] text-center">{fmtInt(r.lines)}</td>}
+                {tab !== "receipt" && (
+                  <td className="py-[0.5vh] pr-[1vh] align-top">
+                    {(r.issues || []).map((l) => (
+                      <div key={l.id} className="leading-tight whitespace-nowrap">
+                        <span className="font-semibold text-[var(--dx-t1)]">{l.day ? fmtIsoDay(l.day) : "—"}</span>
+                        <span className="text-[1.25vh] text-[var(--dx-t3)]">
+                          {" · "}{l.issue_no} · {fmtInt(l.qty)}{l.returned ? ` (${fmtInt(l.returned)} back)` : ""} · {l.department || "—"}{l.issued_to ? ` · ${l.issued_to}` : ""}
+                        </span>
+                        <span className="text-[1.25vh] font-semibold" style={{ color: "var(--pill-blue)" }}>
+                          {l.used_where?.length
+                            ? ` · used at ${l.used_where.join(", ")}${l.used_days?.length ? ` on ${l.used_days.map(fmtIsoDay).join(", ")}` : ""}`
+                            : l.store_where ? ` · ${l.store_where}` : ""}
+                        </span>
+                      </div>
+                    ))}
+                  </td>
+                )}
                 {tab === "consumption" && <><td className="pr-[1vh] text-center">{qty(r.issued_qty)}</td><td className="pr-[1vh] text-center">{qty(r.returned_qty)}</td></>}
                 <td className="pr-[1vh] text-center font-semibold text-[var(--dx-t1)]">{qty(r.qty)}</td>
                 <td className="pr-[1vh] text-right text-[var(--dx-t3)]">{money(r.rate)}</td>
