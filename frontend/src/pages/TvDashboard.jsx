@@ -2403,12 +2403,29 @@ function GroupCards({ items, share, moneyFirst, active, onPick, note }) {
   const total = items.reduce((sum, it) => sum + weight(it), 0) || 1;
   const parts = items.reduce((sum, it) => sum + (it.count || 0), 0);
   const moneyTotal = items.reduce((sum, it) => sum + (Number(it.money) || 0), 0);
+  const pctOf = (it) => {
+    const p = (weight(it) / total) * 100;
+    return p > 0 && p < 1 ? p.toFixed(1) : Math.round(p);
+  };
+  // Few groups: each colour of the strip carries its own name and value right
+  // under it (28 Nov 2026: "patti par jo color h us color ki value usi color k
+  // niche aaye"). A sliver is drawn at least 15% wide so its label fits; the
+  // true share is written on the card. Many groups: a wrapped legend instead.
+  const few = items.length <= 6;
+  const shown = few ? items.map((it) => Math.max((weight(it) / total) * 100, 15)) : items.map((it) => (weight(it) / total) * 100);
+  const shownSum = shown.reduce((a, b) => a + b, 0) || 1;
+  const widthOf = (i) => `${(shown[i] / shownSum) * 100}%`;
+  // Three to a row, the last row shared out (5 = 3 + 2, 4 = 3 + 1 wide) - six
+  // grid columns, a card two of them, the last row's cards stretched.
+  const n = items.length;
+  const lastRow = n % 3;
+  const span = (i) => (!few ? undefined : i >= n - lastRow ? `span ${6 / lastRow} / span ${6 / lastRow}` : "span 2 / span 2");
   return (
     <div className="h-full overflow-auto pr-[0.4vh] flex flex-col">
       {/* The total as the page's headline, centred across the cards' width
           (28 Nov 2026: "1.76 ko jahan tak card h wahan tak bda kar de center
           me and niche card kar de taaki page k 75% to cover ho"). */}
-      <div className="flex-1 min-h-[16vh] flex flex-col items-center justify-center text-center py-[1vh]">
+      <div className="flex-1 min-h-[14vh] flex flex-col items-center justify-center text-center py-[1vh]">
         {moneyFirst
           ? <span className="money-alert font-black tabular-nums inline-flex items-center gap-[1.4vh] leading-none" style={{ fontSize: "min(8vh, 5.5vw)" }}>
               <span aria-hidden="true" style={{ fontSize: "0.6em" }}>⚠</span>{fmtMoney(moneyTotal)}
@@ -2418,49 +2435,70 @@ function GroupCards({ items, share, moneyFirst, active, onPick, note }) {
           {moneyFirst ? `tied up · ${fmtInt(parts)} parts` : `parts in ${fmtInt(items.length)} groups`}
         </span>
       </div>
-      <div className="flex h-[2.6vh] rounded-full overflow-hidden bg-[var(--dx-track)] mb-[0.9vh] mt-[0.6vh]">
-        {items.map((it) => (
+      <div className="flex h-[2.8vh] rounded-full overflow-hidden bg-[var(--dx-track)] mt-[0.6vh]">
+        {items.map((it, i) => (
           <span key={it.name} title={`${it.name}: ${moneyFirst ? fmtMoney(it.money) : fmtInt(it.count)}`}
-            style={{ width: `${(weight(it) / total) * 100}%`, background: gradCss(it.color, 90) }} />
+            style={{ width: widthOf(i), background: gradCss(it.color, 90), borderRight: i < n - 1 ? "2px solid var(--dx-card, #fff)" : undefined }} />
         ))}
       </div>
-      {/* What each colour of the strip is (28 Nov 2026: "patti k color kya
-          show kar rhe h ??? legend bna dena"). */}
-      <div className="flex flex-wrap gap-x-[2vh] gap-y-[0.5vh] mb-[1.4vh] text-[1.6vh]">
-        {items.map((it) => (
-          <span key={it.name} className="inline-flex items-center gap-[0.5vh] whitespace-nowrap">
-            <span className="w-[1.5vh] h-[1.5vh] rounded-sm shrink-0" style={{ background: it.color }} />
-            <span className="font-semibold" style={{ color: it.color }}>{it.name}</span>
-            <span className="text-[var(--dx-t3)] tabular-nums">{moneyFirst ? fmtMoney(it.money) : fmtInt(it.count)}</span>
-          </span>
-        ))}
-      </div>
-      {/* Compact cards (28 Nov 2026: "card thode chote kar"). */}
-      <div className="grid gap-[1vh] content-start" style={{ gridTemplateColumns: "repeat(auto-fill, minmax(19vh, 1fr))", gridAutoRows: "minmax(19vh, auto)" }}>
-        {items.map((it) => {
+      {few ? (
+        <div className="flex mt-[0.7vh] mb-[1.6vh]">
+          {items.map((it, i) => (
+            <div key={it.name} className="min-w-0 px-[0.3vh] text-center" style={{ width: widthOf(i) }}>
+              <div className="mx-auto mb-[0.3vh] w-0 h-0" style={{ borderLeft: "0.7vh solid transparent", borderRight: "0.7vh solid transparent", borderBottom: `0.9vh solid ${it.color}` }} />
+              <div className="text-[1.75vh] font-bold leading-tight line-clamp-2" style={{ color: it.color }}>{it.name}</div>
+              <div className="text-[1.9vh] font-extrabold text-[var(--dx-t1)] tabular-nums leading-tight whitespace-nowrap">{moneyFirst ? fmtMoney(it.money) : fmtInt(it.count)}</div>
+            </div>
+          ))}
+        </div>
+      ) : (
+        <div className="flex flex-wrap gap-x-[2vh] gap-y-[0.5vh] mt-[0.9vh] mb-[1.4vh] text-[1.7vh]">
+          {items.map((it) => (
+            <span key={it.name} className="inline-flex items-center gap-[0.5vh] whitespace-nowrap">
+              <span className="w-[1.5vh] h-[1.5vh] rounded-sm shrink-0" style={{ background: it.color }} />
+              <span className="font-semibold" style={{ color: it.color }}>{it.name}</span>
+              <span className="text-[var(--dx-t3)] tabular-nums">{moneyFirst ? fmtMoney(it.money) : fmtInt(it.count)}</span>
+            </span>
+          ))}
+        </div>
+      )}
+      {/* Rounded cards, tinted with their group's colour, three to a row. */}
+      <div className="grid gap-[1.4vh] content-start"
+        style={few ? { gridTemplateColumns: "repeat(6, minmax(0, 1fr))", gridAutoRows: "minmax(20vh, auto)" }
+          : { gridTemplateColumns: "repeat(auto-fill, minmax(20vh, 1fr))", gridAutoRows: "minmax(18vh, auto)" }}>
+        {items.map((it, i) => {
           const on = active === it.name;
           return (
             <button key={it.name} type="button" onClick={(e) => { e.stopPropagation(); onPick(it.name); }}
-              className={`text-left rounded-xl px-[1.6vh] py-[1.4vh] flex flex-col justify-between transition-colors hover:ring-1 hover:ring-[var(--dx-border)] ${on ? "ring-2" : ""}`}
-              style={{ background: "var(--dx-track)", borderTop: `0.45vh solid ${it.color}`, borderRadius: 0, ...(on ? { boxShadow: `inset 0 0 0 2px ${it.color}` } : {}) }}>
-              <div className="text-[1.9vh] font-bold leading-tight line-clamp-2" style={{ color: it.color }} title={it.name}>{it.name}</div>
-              <div className="dx-radiant text-[3.4vh] font-extrabold text-[var(--dx-t1)] tabular-nums leading-tight">
+              className="relative overflow-hidden text-left rounded-[1.8vh] px-[2vh] py-[1.7vh] flex flex-col justify-between transition-transform duration-150 hover:-translate-y-[0.3vh]"
+              style={{
+                gridColumn: span(i),
+                background: `linear-gradient(135deg, ${it.color}1f 0%, ${it.color}08 55%, var(--dx-track) 100%)`,
+                border: `1px solid ${it.color}55`,
+                boxShadow: on ? `0 0 0 3px ${it.color}, 0 8px 22px ${it.color}33` : `0 6px 18px ${it.color}22`,
+              }}>
+              <span aria-hidden="true" className="absolute left-0 top-0 bottom-0 w-[0.7vh]" style={{ background: gradCss(it.color, 180) }} />
+              <div className="flex items-start justify-between gap-[1vh]">
+                <div className="text-[2vh] font-bold leading-tight line-clamp-2" style={{ color: it.color }} title={it.name}>{it.name}</div>
+                <span className="shrink-0 rounded-full px-[1vh] py-[0.2vh] text-[1.5vh] font-bold tabular-nums" style={{ background: `${it.color}22`, color: it.color }}>
+                  {pctOf(it)}%
+                </span>
+              </div>
+              <div className="dx-radiant text-[3.8vh] font-extrabold text-[var(--dx-t1)] tabular-nums leading-tight">
                 {moneyFirst ? fmtMoney(it.money) : fmtInt(it.count)}
               </div>
-              <div className="text-[1.55vh] text-[var(--dx-t3)] tabular-nums">
-                {moneyFirst
-                  ? `${fmtInt(it.count)} parts · ${moneyTotal ? (((Number(it.money) || 0) / moneyTotal) * 100 < 1 ? (((Number(it.money) || 0) / moneyTotal) * 100).toFixed(1) : Math.round(((Number(it.money) || 0) / moneyTotal) * 100)) : 0}% of ₹`
-                  : `${it.money != null ? `${fmtMoney(it.money)} · ` : ""}${share(it.count)}`}
+              <div className="text-[1.6vh] text-[var(--dx-t3)] tabular-nums">
+                {moneyFirst ? `${fmtInt(it.count)} parts · of ₹` : `${it.money != null ? `${fmtMoney(it.money)} · ` : ""}${share(it.count)} of parts`}
               </div>
-              {it.extra && !moneyFirst && <div className="text-[1.4vh] text-[var(--dx-t4)] truncate">{it.extra}</div>}
-              <div className="mt-[0.8vh] h-[1vh] rounded-full bg-[var(--dx-card,#fff)] overflow-hidden">
+              {it.extra && !moneyFirst && <div className="text-[1.45vh] text-[var(--dx-t4)] truncate">{it.extra}</div>}
+              <div className="mt-[0.8vh] h-[1vh] rounded-full overflow-hidden" style={{ background: `${it.color}22` }}>
                 <div className="h-full rounded-full" style={{ width: `${Math.max(2, (weight(it) / total) * 100)}%`, background: gradCss(it.color, 90) }} />
               </div>
             </button>
           );
         })}
       </div>
-      {note && <div className="text-[1.4vh] text-[var(--dx-t4)] pt-[1vh]">{note}</div>}
+      {note && <div className="text-[1.4vh] text-[var(--dx-t4)] pt-[1.2vh]">{note}</div>}
     </div>
   );
 }
