@@ -1519,7 +1519,7 @@ export default function TvDashboard() {
   // are the desktop's own. Status/pill hues come from the shared STATUS palette.
   const themeVars = isDay
     ? {
-        "--dx-bg": "#eef2f8", "--dx-card": "#ffffff", "--dx-border": "rgba(226,232,240,0.7)", "--dx-t1": "#0f172a", "--dx-t2": "#334155", "--dx-t3": "#64748b", "--dx-t4": "#94a3b8", "--dx-track": "#eef3fb", "--dx-divide": "#eef2f7", "--dx-gauge": "#e5e7eb",
+        "--th-bg": "#ffffff", "--th-bg-dark": "#ffffff", "--dx-bg": "#eef2f8", "--dx-card": "#ffffff", "--dx-border": "rgba(226,232,240,0.7)", "--dx-t1": "#0f172a", "--dx-t2": "#334155", "--dx-t3": "#64748b", "--dx-t4": "#94a3b8", "--dx-track": "#eef3fb", "--dx-divide": "#eef2f7", "--dx-gauge": "#e5e7eb",
         "--dx-glass": "linear-gradient(162deg,rgba(255,255,255,0.95),rgba(246,249,253,0.86))",
         "--dx-t1-grad": "linear-gradient(160deg,#0f172a 0%,#334e73 100%)",
         "--pill-red": "#e11d48", "--pill-green": "#047857", "--pill-amber": "#b45309", "--pill-orange": "#c2410c", "--pill-blue": "#1d4ed8", "--pill-slate": "#475569",
@@ -1528,7 +1528,7 @@ export default function TvDashboard() {
         "--dx-board": "radial-gradient(1200px 560px at 100% -8%, rgba(235,10,30,0.05), transparent 62%), radial-gradient(1120px 680px at -6% 112%, rgba(15,31,56,0.05), transparent 60%), linear-gradient(160deg,#f6f8fc 0%,#eef2f8 55%,#f3f1f6 100%)",
       }
     : {
-        "--dx-bg": "#0a1220", "--dx-card": "#101d34", "--dx-border": "rgba(22,49,79,0.8)", "--dx-t1": "#e4ecfb", "--dx-t2": "#a9bad7", "--dx-t3": "#6f82a0", "--dx-t4": "#586a8c", "--dx-track": "rgba(30,48,84,0.6)", "--dx-divide": "rgba(94,165,235,0.12)", "--dx-gauge": "#243350",
+        "--th-bg": "#101d34", "--th-bg-dark": "#101d34", "--dx-bg": "#0a1220", "--dx-card": "#101d34", "--dx-border": "rgba(22,49,79,0.8)", "--dx-t1": "#e4ecfb", "--dx-t2": "#a9bad7", "--dx-t3": "#6f82a0", "--dx-t4": "#586a8c", "--dx-track": "rgba(30,48,84,0.6)", "--dx-divide": "rgba(94,165,235,0.12)", "--dx-gauge": "#243350",
         "--dx-glass": "linear-gradient(162deg,rgba(23,40,68,0.9),rgba(14,24,44,0.86))",
         "--dx-t1-grad": "linear-gradient(160deg,#e6eefb 0%,#9fb6d8 100%)",
         "--pill-red": "#fb7185", "--pill-green": "#34d399", "--pill-amber": "#fbbf24", "--pill-orange": "#fb923c", "--pill-blue": "#60a5fa", "--pill-slate": "#94a3b8",
@@ -2433,6 +2433,30 @@ function GroupCards({ items, share, moneyFirst, active, onPick, note, alert = mo
   const n = items.length;
   const lastRow = n % 3;
   const span = (i) => (!few ? undefined : i >= n - lastRow ? `span ${6 / lastRow} / span ${6 / lastRow}` : "span 2 / span 2");
+  // Many groups (all categories): the ranked bar list reads better than a
+  // wall of cards (28 Nov 2026: "part by catogery me ye oakward lag rha h isme
+  // bar wala hi sahi tha").
+  if (items.length > 8) {
+    const top = Math.max(...items.map(weight), 1);
+    return (
+      <div className="h-full overflow-auto pr-[0.4vh] space-y-[0.6vh]">
+        {items.map((it) => (
+          <button key={it.name} type="button" onClick={(e) => { e.stopPropagation(); onPick(it.name); }}
+            className={`w-full flex items-center gap-[1.2vh] text-[1.5vh] rounded-md px-[0.6vh] py-[0.55vh] transition-colors ${active === it.name ? "bg-[var(--dx-track)]" : "hover:bg-[var(--dx-track)]"}`}>
+            <span className="w-[1.4vh] h-[1.4vh] rounded-full shrink-0" style={{ background: gradCss(it.color), boxShadow: `0 1px 4px ${it.color}66` }} />
+            <span className="w-[16vh] shrink-0 text-left text-[var(--dx-t2)] truncate">{it.name}</span>
+            <span className="flex-1 h-[1.5vh] rounded-full overflow-hidden bg-[var(--dx-track)]">
+              <span className="block h-full rounded-full" style={{ width: `${Math.max(3, (weight(it) / top) * 100)}%`, background: gradCss(it.color, 90) }} />
+            </span>
+            <span className="dx-radiant font-bold text-[var(--dx-t1)] whitespace-nowrap w-[8vh] text-right">{fmtInt(it.count)}</span>
+            {it.money != null && <span className="font-semibold whitespace-nowrap w-[10vh] text-right text-[var(--dx-t2)]">{fmtMoney(it.money)}</span>}
+            <span className="w-[5vh] text-right text-[var(--dx-t4)]">{share(it.count)}</span>
+          </button>
+        ))}
+        {note && <div className="text-[1.2vh] text-[var(--dx-t4)] pt-[0.3vh] pl-[0.6vh]">{note}</div>}
+      </div>
+    );
+  }
   return (
     <div className="h-full overflow-auto pr-[0.4vh] flex flex-col">
       {/* The total as the page's headline, centred across the cards' width

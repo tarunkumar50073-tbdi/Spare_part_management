@@ -285,3 +285,19 @@
 @media (prefers-reduced-motion: reduce) {
   .money-alert { animation: none; }
 }
+
+/* Table headings stay in view while the rows scroll, on every table of the
+   app (28 Nov 2026: "jab part scroll kare to heading chupe na sabhi me").
+   Inside a scrolling box they stick to its top; on a page that scrolls they
+   stick just under the top bar (--topbar-h, measured by Topbar). A box that
+   scrolls resets the offset for the tables inside it. */
+:root { --th-top: 0px; }
+main { --th-top: var(--topbar-h, 0px); }
+.overflow-auto, .overflow-y-auto, .overflow-x-auto, .overflow-scroll, [role="dialog"] { --th-top: 0px; }
+thead th {
+  position: sticky;
+  top: var(--th-top);
+  z-index: 5;
+  background-color: var(--th-bg, #f8fafc);
+}
+.dark thead th { background-color: var(--th-bg-dark, #13213a); }

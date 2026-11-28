@@ -337,8 +337,21 @@ export default function Topbar({ title, showSearch = true }) {
     setResultsOpen(false);
   };
 
+  // The bar's height, for table headings that stay in view under it while
+  // the page scrolls (28 Nov 2026: "jab part scroll kare to heading chupe na").
+  const barRef = useRef(null);
+  useEffect(() => {
+    const el = barRef.current;
+    if (!el || typeof ResizeObserver === "undefined") return undefined;
+    const set = () => document.documentElement.style.setProperty("--topbar-h", `${el.offsetHeight}px`);
+    set();
+    const ro = new ResizeObserver(set);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+
   return (
-    <header className="bg-gradient-to-b from-white/95 to-white/85 dark:from-navy-900/95 dark:to-navy-900/75 backdrop-blur-sm border-b border-slate-200/80 dark:border-navy-800 shadow-[0_6px_18px_rgba(15,31,56,0.05)] dark:shadow-[0_6px_18px_rgba(0,0,0,0.35)] sticky top-0 z-20">
+    <header ref={barRef} className="bg-gradient-to-b from-white/95 to-white/85 dark:from-navy-900/95 dark:to-navy-900/75 backdrop-blur-sm border-b border-slate-200/80 dark:border-navy-800 shadow-[0_6px_18px_rgba(15,31,56,0.05)] dark:shadow-[0_6px_18px_rgba(0,0,0,0.35)] sticky top-0 z-20">
       {/* Left | centre | right, with equal side columns so the title sits dead
           centre whatever the two action groups' widths are. */}
       <div className="flex items-center gap-3 px-4 lg:px-6 py-2">
