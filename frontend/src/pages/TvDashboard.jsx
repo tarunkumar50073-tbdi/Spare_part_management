@@ -1001,6 +1001,14 @@ export default function TvDashboard() {
     const secRows = rows.filter((r) => r.section_id === sid && r.stock_value != null);
     openParts({ title: `Stock Value — ${sectionName[sid] || "Section"}`, rows: secRows, valueLabel: "Value", valueOf: (r) => r.stock_value, valueFmt: fmtMoney, top10: true });
   };
+  // "View Details" on Stock Health and Stock by Category (28 Nov 2026: "teeno
+  // pe view details laga de"), as Stock Value by Section has: the whole list,
+  // its groups on the left to tap, every part on the right.
+  const BAND = { "Out of Stock": "Critical", "Below Minimum": "Critical", "Above Maximum": "Excess", Healthy: "Healthy", Reorder: "Reorder" };
+  const openHealthAll = () => openParts({ title: "Stock Health", rows: rows.filter((r) => BAND[r.status]), valueLabel: "Stock",
+    valueOf: (r) => r.qty_on_hand, chart: "byType", chartTitle: "Parts by health", groupOf: (r) => BAND[r.status], allGroups: true });
+  const openCatAll = () => openParts({ title: "Stock by Category", rows, valueLabel: "Stock", valueOf: (r) => r.qty_on_hand || 0,
+    chart: "byType", chartTitle: "Parts by category", allGroups: true });
   const openStockValue = () => openParts({ title: "Stock Value", rows: rows.filter((r) => r.stock_value != null), valueLabel: "Value", valueOf: (r) => r.stock_value, valueFmt: fmtMoney, chart: "bySection", sectionNames: sectionName });
   // A money list, so it carries the Top 10 (the store's chart rule).
   const openTrend = (view) => openStack({ kind: "valueTrend", title: `Stock Value Trend${secView ? ` — ${activeName}` : ""}`, trend, view });
@@ -1682,7 +1690,8 @@ export default function TvDashboard() {
           the COUNTED parts, all four bands, so they add to 100% - a part nobody
           has counted has no status to judge, and says so. */}
         <Card className="min-w-0 p-[0.7vh] order-1 col-span-2 landscape:col-span-1 landscape:order-2">
-          <PanelHead tight icon={HeartMini} color={C.green} title="Stock Health" />
+          <PanelHead tight icon={HeartMini} color={C.green} title="Stock Health"
+            action="View Details" onAction={openHealthAll} />
           {ovState !== "ok" ? <PanelState state={ovState} onRetry={reload} h="var(--dx-donut)" />
             : !healthBase ? <PanelState empty="No part counted yet — stock health needs a physical count" h="var(--dx-donut)" />
               : (
@@ -1754,7 +1763,8 @@ export default function TvDashboard() {
 
       {/* ---------- stock by part type (landscape only — see the note above) ---------- */}
         <Card className="min-w-0 p-[0.7vh] hidden landscape:block landscape:order-4">
-          <PanelHead icon={PieChartMini} color={C.blue} title="Stock by Category" />
+          <PanelHead tight icon={PieChartMini} color={C.blue} title="Stock by Category"
+            action="View Details" onAction={openCatAll} />
           {rowsState !== "ok" ? <PanelState state={rowsState} onRetry={reload} h="var(--dx-donut)" /> : (
           <div className="flex items-center gap-[1vh]">
             <div className="w-[var(--dx-donut)] h-[var(--dx-donut)] relative shrink-0" style={{ filter: "drop-shadow(0 8px 14px rgba(30,60,120,0.22))" }}>
@@ -2327,10 +2337,13 @@ function PartListView({ frame, onOpen, axis = "#64748b", grid = "#e2e8f0" }) {
   const age = frame.ageCol || null;
   const top = rows.slice().sort((a, b) => (valueOf(b) || 0) - (valueOf(a) || 0)).slice(0, 10)
     .map((r) => ({ name: r.part_no, desc: r.part_name, value: Math.round(valueOf(r) || 0) }));
+  // Grouped by category, or by the frame's own grouping (the Stock Health
+  // "View Details": by health band).
+  const groupOf = frame.groupOf || ((r) => r.sub_category || "Others");
   const byType = (() => {
     const by = {};
-    rows.forEach((r) => { const c = r.sub_category || "Others"; by[c] = (by[c] || 0) + 1; });
-    return Object.entries(by).sort((a, b) => b[1] - a[1]).slice(0, 10).map(([name, value]) => ({ name, value }));
+    rows.forEach((r) => { const c = groupOf(r); by[c] = (by[c] || 0) + 1; });
+    return Object.entries(by).sort((a, b) => b[1] - a[1]).slice(0, frame.allGroups ? 999 : 10).map(([name, value]) => ({ name, value }));
   })();
   const bySection = (() => {
     const by = {};
@@ -2370,14 +2383,14 @@ function PartListView({ frame, onOpen, axis = "#64748b", grid = "#e2e8f0" }) {
   const hasChart = isByType || isBySection || isByDept || Boolean(frame.top10);
   const chartData = isByType ? byType : isBySection ? bySection : isByDept ? byDept : top;
   const chartTotal = chartData.reduce((s, d) => s + (d.value || 0), 0);
-  const chartTitle = isByDept ? `${frame.title || "Parts"} by department` : isByType ? "Parts by category"
+  const chartTitle = isByDept ? `${frame.title || "Parts"} by department` : isByType ? (frame.chartTitle || "Parts by category")
     : isBySection ? `${frame.valueLabel || "Value"} by section`
       : `Top ${top.length} by ${frame.valueLabel || "Stock"}`;
   // All parts until a department is picked (18 Nov 2026: "right side pure part
   // dikhaye and dept select kare tab uske part").
   const shown = isByDept ? (deptPick ? rows.filter((r) => deptOf(r) === deptPick) : rows)
     : secPick != null ? rows.filter((r) => r.section_id === secPick)
-    : pick ? rows.filter((r) => (r.sub_category || "Others") === pick) : rows;
+    : pick ? rows.filter((r) => groupOf(r) === pick) : rows;
   const onBarClick = (d) => {
     const name = d && (d.name ?? d.payload?.name);
     if (isByType) { if (name) setPick((p) => (p === name ? null : name)); return; }
