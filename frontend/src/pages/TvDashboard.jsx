@@ -1406,29 +1406,10 @@ export default function TvDashboard() {
       return `${fmtInt(qty)} issued (qty) this month for ${d.name} in ${fmtInt(list.length)} issue line(s) — the qty is the panel's figure; ${deptRule}`;
     },
   });
-  // ERP vs physical tiles: the comparison list, cut to what each tile counts
-  // (its chips summarise the rows shown).
-  // Accuracy is a figure of the whole comparison: a slice holding only some of
-  // the parts in both (With Gap — none of which match) would chip a 0% the
-  // board does not have, so such a slice shows no accuracy chip.
-  const openErpSlice = (title, list, note) => {
-    const summary = erpSummary(list);
-    if (summary.reconciled !== erpSum.reconciled) summary.accuracy_pct = null;
-    return openStack({
-      kind: "erpGap", title, rows: list, summary, error: erpState === "error",
-      note: `${note}${snapWord ? ` ERP is the ${snapWord} — not a live feed.` : ""}`,
-    });
-  };
-  const erpInBoth = () => erpRows.filter((r) => r.gap_qty != null);
-  const erpOpen = {
-    // ERP Stock / App Stock are unit totals with no list of their own: they
-    // do not open (28 Nov 2026: "ya to tab par jo likha h wo hi dikhaye ya
-    // phir tab clickable na ho"); View Details has the whole comparison.
-    "Match Accuracy": () => openErpSlice("ERP vs App — matched parts", erpInBoth().filter((r) => r.status === "MATCH"),
-      `${fmtInt(erpSum.matched)} of ${fmtInt(erpSum.reconciled)} parts in both match${erpSum.accuracy_pct != null ? ` (${erpSum.accuracy_pct}%)` : ""}.`),
-    "With Gap": () => openErpSlice("ERP vs App — with gap", erpRows.filter((r) => r.status === "SHORT" || r.status === "EXCESS"),
-      `${fmtInt(erpGapCount)} parts differ from ERP: ${fmtInt(erpSum.short)} short, ${fmtInt(erpSum.excess)} excess.`),
-  };
+  // None of the four ERP vs App tiles opens a list - View Details has the
+  // comparison (28 Nov 2026: "match acuracy and with gap clickable h ab bhi").
+  const erpOpen = {};
+
   // A tracker line opens the same drill as its tile / alert, where the board has one.
   const trackerOpen = {
     critical: openCritical, reorder: openReorder, excess: openExcess,
