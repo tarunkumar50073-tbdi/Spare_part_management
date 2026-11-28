@@ -2412,7 +2412,18 @@ function PartListView({ frame, onOpen, axis = "#64748b", grid = "#e2e8f0" }) {
   const hasChart = isByType || isBySection || isByDept || Boolean(frame.top10);
   const chartData = isByType ? byType : isBySection ? bySection : isByDept ? byDept : top;
   const chartTotal = chartData.reduce((s, d) => s + (d.value || 0), 0);
-  const chartTitle = isByDept ? `${frame.title || "Parts"} by department` : isByType ? (frame.chartTitle || "Parts by category")
+  // The share is of the whole list (every part in it; for a money chart, its
+  // total), shown to one decimal under 1% - a small group never reads "0%"
+  // (28 Nov 2026: "ye percentage kis base par h and niche parts 0% bhi").
+  const pctBase = isBySection ? chartTotal : rows.length;
+  const sharePct = (v) => {
+    const p = pctBase ? (v / pctBase) * 100 : 0;
+    if (!p) return "0%";
+    if (p < 0.1) return "<0.1%";
+    return p < 1 ? `${p.toFixed(1)}%` : `${Math.round(p)}%`;
+  };
+  const chartTitle = isByDept ? `${frame.title || "Parts"} by department · % of ${fmtInt(rows.length)} parts`
+    : isByType ? `${frame.chartTitle || "Parts by category"} · % of ${fmtInt(rows.length)} parts`
     : isBySection ? `${frame.valueLabel || "Value"} by section`
       : `Top ${top.length} by ${frame.valueLabel || "Stock"}`;
   // All parts until a department is picked (18 Nov 2026: "right side pure part
@@ -2452,7 +2463,7 @@ function PartListView({ frame, onOpen, axis = "#64748b", grid = "#e2e8f0" }) {
                       <span className="w-[1.4vh] h-[1.4vh] rounded-full shrink-0" style={{ background: gradCss(col), boxShadow: `0 1px 4px ${col}66` }} />
                       <span className="flex-1 min-w-0 font-semibold text-[var(--dx-t1)] truncate">{c.name}</span>
                       <span className="dx-radiant font-extrabold text-[var(--dx-t1)] text-[2vh] whitespace-nowrap">{fmtInt(c.value)}</span>
-                      <span className="w-[5vh] text-right text-[var(--dx-t4)]">{Math.round((c.value / (chartTotal || 1)) * 100)}%</span>
+                      <span className="w-[5vh] text-right text-[var(--dx-t4)]">{sharePct(c.value)}</span>
                     </span>
                     <span className="ml-[2.6vh] mt-[0.4vh] block h-[1.2vh] rounded-full bg-[var(--dx-track)] overflow-hidden">
                       <span className="block h-full rounded-full" style={{ width: `${Math.max(3, (c.value / (chartData[0]?.value || 1)) * 100)}%`, background: gradCss(col, 90) }} />
@@ -2484,7 +2495,7 @@ function PartListView({ frame, onOpen, axis = "#64748b", grid = "#e2e8f0" }) {
                       <span className="block h-full rounded-full" style={{ width: `${Math.max(3, (c.value / (chartData[0]?.value || 1)) * 100)}%`, background: gradCss(col, 90) }} />
                     </span>
                     <span className="dx-radiant font-bold text-[var(--dx-t1)] whitespace-nowrap w-[8vh] text-right">{fmtInt(c.value)}</span>
-                    <span className="w-[5vh] text-right text-[var(--dx-t4)]">{Math.round((c.value / (chartTotal || 1)) * 100)}%</span>
+                    <span className="w-[5vh] text-right text-[var(--dx-t4)]">{sharePct(c.value)}</span>
                   </button>
                 );
               })}
@@ -2522,7 +2533,7 @@ function PartListView({ frame, onOpen, axis = "#64748b", grid = "#e2e8f0" }) {
                     <span className="w-[1.4vh] h-[1.4vh] rounded-full shrink-0" style={{ background: gradCss(c.color), boxShadow: `0 1px 4px ${c.color}66` }} />
                     <span className="flex-1 text-left text-[var(--dx-t2)] truncate">{c.name}</span>
                     <span className="dx-radiant font-bold text-[var(--dx-t1)] whitespace-nowrap">{fmtV(c.value)}</span>
-                    <span className="w-[5vh] text-right text-[var(--dx-t4)]">{Math.round((c.value / (chartTotal || 1)) * 100)}%</span>
+                    <span className="w-[5vh] text-right text-[var(--dx-t4)]">{sharePct(c.value)}</span>
                   </button>
                 ))}
                 <div className="text-[1.2vh] text-[var(--dx-t4)] pt-[0.3vh] pl-[0.6vh]">Tap a section to filter the list · tap anywhere outside it to show all</div>
