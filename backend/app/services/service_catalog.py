@@ -18,7 +18,11 @@ SERVICES = [
      "keywords": ["dashboard", "overview", "spare", "store", "home", "kpi", "coverage", "summary"]},
     {"key": "live_dashboard", "title": "Live Dashboard", "route": "/live-dashboard",
      "category": "Overview", "icon": "🖥️", "mod": "live_dashboard",
-     "keywords": ["live", "wallboard", "tv", "led", "alerts", "real time", "monitor", "critical department"]},
+     "keywords": ["live", "wallboard", "tv", "led", "alerts", "real time", "monitor", "critical department",
+                  # 28 Nov 2026: what the board now opens.
+                  "stock health", "healthy parts", "excess dept",
+                  "receipt issue consumption", "consumption kahan", "kahan use hua", "stock value trend",
+                  "value trend", "value by section", "stock by category", "parts by status"]},
     # Every open point of the store on one page, with who must act and by when.
     # No "issues" keyword: the assistant matches by substring, and that would put
     # this screen ahead of Scan Part for anyone asking how to issue a part.
