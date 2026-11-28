@@ -2397,7 +2397,7 @@ function GroupCards({ items, share, moneyFirst, active, onPick, note }) {
     <div className="h-full overflow-auto pr-[0.4vh] flex flex-col">
       <div className="flex items-baseline gap-[1vh] mb-[0.8vh]">
         {moneyFirst
-          ? <span className="money-alert text-[2.6vh] font-extrabold tabular-nums inline-flex items-center gap-[0.6vh]">
+          ? <span className="money-alert text-[4.2vh] font-black tabular-nums inline-flex items-center gap-[0.8vh] leading-none">
               <span aria-hidden="true">⚠</span>{fmtMoney(moneyTotal)}
             </span>
           : <span className="dx-radiant text-[2.6vh] font-extrabold text-[var(--dx-t1)] tabular-nums">{fmtInt(parts)}</span>}
@@ -2420,26 +2420,25 @@ function GroupCards({ items, share, moneyFirst, active, onPick, note }) {
           </span>
         ))}
       </div>
-      {/* The cards fill the panel's height (28 Nov 2026: "niche pura page khali
-          h tu page cover kar"): rows stretch, at least 13vh each. */}
-      <div className="grid gap-[1vh] flex-1" style={{ gridTemplateColumns: `repeat(${items.length <= 6 ? Math.min(items.length, 3) : "auto-fill"}, minmax(17vh, 1fr))`, gridAutoRows: "minmax(13vh, 1fr)" }}>
+      {/* Compact cards (28 Nov 2026: "card thode chote kar"). */}
+      <div className="grid gap-[0.8vh] content-start" style={{ gridTemplateColumns: "repeat(auto-fill, minmax(16vh, 1fr))" }}>
         {items.map((it) => {
           const on = active === it.name;
           return (
             <button key={it.name} type="button" onClick={(e) => { e.stopPropagation(); onPick(it.name); }}
-              className={`text-left rounded-xl px-[1.4vh] py-[1.2vh] flex flex-col justify-between transition-colors hover:ring-1 hover:ring-[var(--dx-border)] ${on ? "ring-2" : ""}`}
+              className={`text-left rounded-xl px-[1.1vh] py-[0.8vh] flex flex-col transition-colors hover:ring-1 hover:ring-[var(--dx-border)] ${on ? "ring-2" : ""}`}
               style={{ background: "var(--dx-track)", borderTop: `0.45vh solid ${it.color}`, borderRadius: 0, ...(on ? { boxShadow: `inset 0 0 0 2px ${it.color}` } : {}) }}>
-              <div className="text-[1.6vh] font-bold truncate" style={{ color: it.color }} title={it.name}>{it.name}</div>
-              <div className="dx-radiant text-[3vh] font-extrabold text-[var(--dx-t1)] tabular-nums leading-tight">
+              <div className="text-[1.4vh] font-bold truncate" style={{ color: it.color }} title={it.name}>{it.name}</div>
+              <div className="dx-radiant text-[2.2vh] font-extrabold text-[var(--dx-t1)] tabular-nums leading-tight">
                 {moneyFirst ? fmtMoney(it.money) : fmtInt(it.count)}
               </div>
-              <div className="text-[1.35vh] text-[var(--dx-t3)] tabular-nums">
+              <div className="text-[1.2vh] text-[var(--dx-t3)] tabular-nums">
                 {moneyFirst
                   ? `${fmtInt(it.count)} parts · ${moneyTotal ? (((Number(it.money) || 0) / moneyTotal) * 100 < 1 ? (((Number(it.money) || 0) / moneyTotal) * 100).toFixed(1) : Math.round(((Number(it.money) || 0) / moneyTotal) * 100)) : 0}% of ₹`
                   : `${it.money != null ? `${fmtMoney(it.money)} · ` : ""}${share(it.count)}`}
               </div>
               {it.extra && !moneyFirst && <div className="text-[1.2vh] text-[var(--dx-t4)] truncate">{it.extra}</div>}
-              <div className="mt-[0.6vh] h-[0.8vh] rounded-full bg-[var(--dx-card,#fff)] overflow-hidden">
+              <div className="mt-[0.5vh] h-[0.6vh] rounded-full bg-[var(--dx-card,#fff)] overflow-hidden">
                 <div className="h-full rounded-full" style={{ width: `${Math.max(2, (weight(it) / total) * 100)}%`, background: gradCss(it.color, 90) }} />
               </div>
             </button>
