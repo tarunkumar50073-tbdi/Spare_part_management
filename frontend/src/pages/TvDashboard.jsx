@@ -3121,18 +3121,22 @@ function ErpGapView({ frame, onOpen, axis = "#64748b", grid = "#e2e8f0" }) {
     { k: "matched", st: "MATCH", label: "Matched", color: "#059669" },
     { k: "short", st: "SHORT", label: "Short vs ERP", color: "#dc2626" },
     { k: "excess", st: "EXCESS", label: "Excess vs ERP", color: "#d97706" },
-    { k: "no_physical", st: "NO_PHYSICAL", label: "Not counted", color: "#64748b" },
-    { k: "not_synced", st: "NOT_SYNCED", label: "Not in ERP snapshot", color: "#7c3aed" },
+    { k: "no_physical", st: "NO_PHYSICAL", label: "Not counted", color: "#64748b", hint: "in ERP, no app count" },
+    { k: "not_synced", st: "NOT_SYNCED", label: "Not in ERP snapshot", color: "#7c3aed", hint: "counted, not in ERP" },
   ];
   const rows = pick ? all.filter((r) => r.status === pick) : all;
   // The biggest gaps either way: short to the left in red, excess to the
   // right in amber, the figure at the bar's end.
   // Ranked by rupees - what management reads; parts with no rate fall back
   // to nothing (they cannot be valued).
-  const top = all.filter((r) => r.gap_value != null && r.gap_value !== 0)
+  // The chart follows the picked card too (28 Nov 2026: "isme excess hi dikha
+  // rha h only") - Short shows the short parts, Excess the excess ones.
+  const top = rows.filter((r) => r.gap_value != null && r.gap_value !== 0)
     .sort((a, b) => Math.abs(b.gap_value) - Math.abs(a.gap_value)).slice(0, 10)
     .map((r) => ({ name: r.part_no, desc: r.part_name, value: Math.round(r.gap_value), qty: r.gap_qty }));
-  const reach = Math.max(1, ...top.map((t) => Math.abs(t.value)));
+  // Only the side that has bars: no empty half when every gap is excess.
+  const lo = Math.min(0, ...top.map((t) => t.value));
+  const hi = Math.max(0, ...top.map((t) => t.value));
   const statusStyle = (st) =>
     st === "MATCH" ? { background: "rgba(16,185,129,0.18)", color: "var(--pill-green)" }
       : st === "SHORT" ? { background: "rgba(244,63,94,0.16)", color: "var(--pill-red)" }
@@ -3148,7 +3152,7 @@ function ErpGapView({ frame, onOpen, axis = "#64748b", grid = "#e2e8f0" }) {
         )}
         {chips.map((ch) => (
           <TintCard key={ch.k} color={ch.color} label={ch.label} value={fmtInt(s[ch.k] ?? 0)}
-            sub={ch.k === "short" ? `parts · ${fmtMoney(s.short_value)}` : ch.k === "excess" ? `parts · ${fmtMoney(s.excess_value)}` : "parts"}
+            sub={ch.k === "short" ? `parts · ${fmtMoney(s.short_value)}` : ch.k === "excess" ? `parts · ${fmtMoney(s.excess_value)}` : ch.hint ? `parts · ${ch.hint}` : "parts"}
             on={pick === ch.st} onClick={() => setPick((p) => (p === ch.st ? null : ch.st))} />
         ))}
       </div>
@@ -3162,13 +3166,13 @@ function ErpGapView({ frame, onOpen, axis = "#64748b", grid = "#e2e8f0" }) {
           <div className="min-h-[34vh] flex-1">
             {top.length ? (
               <ResponsiveContainer width="100%" height="100%">
-                <BarChart layout="vertical" data={top} margin={{ left: 70, right: 80, top: 4, bottom: 4 }}>
+                <BarChart layout="vertical" data={top} margin={{ left: lo < 0 ? 110 : 8, right: hi > 0 ? 120 : 8, top: 4, bottom: 4 }}>
                   <defs>
                     <linearGradient id="eg-short" x1="1" y1="0" x2="0" y2="0"><stop offset="0" stopColor="#fb7185" /><stop offset="1" stopColor="#dc2626" /></linearGradient>
                     <linearGradient id="eg-excess" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stopColor="#fcd34d" /><stop offset="1" stopColor="#d97706" /></linearGradient>
                   </defs>
                   <CartesianGrid strokeDasharray="3 3" horizontal={false} stroke={grid} />
-                  <XAxis type="number" domain={[-reach, reach]} tick={{ fontSize: 12, fill: axis }} tickFormatter={(v) => (v === 0 ? "0" : `${v > 0 ? "+" : "−"}${fmtMoney(Math.abs(v)).replace("₹ ", "")}`)} />
+                  <XAxis type="number" domain={[lo < 0 ? lo * 1.05 : 0, hi > 0 ? hi * 1.05 : 0]} tick={{ fontSize: 12, fill: axis }} tickFormatter={(v) => (v === 0 ? "0" : `${v > 0 ? "+" : "−"}${fmtMoney(Math.abs(v)).replace("₹ ", "")}`)} />
                   <YAxis type="category" dataKey="name" width={96} tick={{ fontSize: 12, fill: axis, fontWeight: 600 }} />
                   <ReferenceLine x={0} stroke={axis} />
                   {/* No hover box: the figure is written at each bar's end (28 Nov
@@ -3204,7 +3208,7 @@ function ErpGapView({ frame, onOpen, axis = "#64748b", grid = "#e2e8f0" }) {
             <span>{pick ? `${fmtInt(rows.length)} × ${label}` : `${fmtInt(rows.length)} parts`} · tap a row for its history</span>
             {pick && (
               <button type="button" onClick={(e) => { e.stopPropagation(); setPick(null); }}
-                className="text-[1.2vh] px-[1vh] py-[0.3vh] rounded-full bg-[var(--dx-track)] text-[var(--dx-t4)] hover:text-[var(--dx-t1)]">✕ clear</button>
+                className="text-[1.3vh] font-semibold px-[1.2vh] py-[0.3vh] rounded-full bg-[var(--dx-track)] text-[var(--dx-t2)] hover:text-[var(--dx-t1)]">✕ Show all</button>
             )}
           </h3>
           <table className="w-full text-[1.45vh]">
