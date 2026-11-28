@@ -2317,14 +2317,22 @@ function StatusPill({ status }) {
   return <span className="rounded-full px-[1vh] py-[0.2vh] text-[1.2vh] font-bold whitespace-nowrap"
     style={{ background: `rgba(${rgb},0.16)`, color: `var(--pill-${pill})` }}>{status || "—"}</span>;
 }
-function Stat({ label, value }) {
+// One card look for every figure in the drills (28 Nov 2026: "sabhi card kar
+// de check karke"): rounded, tinted with its colour, a colour edge, a soft
+// shadow. `small` for the compact part header.
+function TintCard({ color = "#64748b", label, value, sub, small = false }) {
   return (
-    <div className="text-center">
-      <div className="text-[1.2vh] text-[var(--dx-t4)]">{label}</div>
-      <div className="text-[1.9vh] font-bold text-[var(--dx-t1)]">{value}</div>
+    <div className={`relative overflow-hidden ${small ? "rounded-[1.2vh] px-[1.4vh] py-[0.8vh]" : "rounded-[1.8vh] px-[1.8vh] py-[1.3vh]"}`}
+      style={{ background: `linear-gradient(135deg, ${color}1f 0%, ${color}08 55%, var(--dx-card, #fff) 100%)`,
+        border: `1px solid ${color}55`, boxShadow: `0 6px 18px ${color}1f` }}>
+      <span aria-hidden="true" className={`absolute left-0 top-0 bottom-0 ${small ? "w-[0.5vh]" : "w-[0.7vh]"}`} style={{ background: gradCss(color, 180) }} />
+      <div className={`${small ? "text-[1.2vh]" : "text-[1.5vh]"} font-bold truncate`} style={{ color }}>{label}</div>
+      <div className={`dx-radiant ${small ? "text-[2vh]" : "text-[2.9vh]"} font-extrabold tabular-nums text-[var(--dx-t1)] leading-tight whitespace-nowrap`}>{value}</div>
+      {sub && <div className={`${small ? "text-[1.1vh]" : "text-[1.3vh]"} text-[var(--dx-t3)] truncate`}>{sub}</div>}
     </div>
   );
 }
+
 // The centre of a donut — a bold gradient number with a soft glow and a small
 // uppercase caption. One style for every donut on the board.
 // The legend beside a donut. A real grid rather than a centred flex-wrap: the
@@ -2846,14 +2854,14 @@ function PartHistoryView({ frame, axis = "#64748b", grid = "#e2e8f0" }) {
             <div className="dx-radiant text-[2.4vh] font-extrabold text-[var(--dx-t1)] leading-none">{part.part_no}</div>
           </div>
           <div className="text-[1.7vh] text-[var(--dx-t2)]">{part.part_name}</div>
-          <div className="ml-auto flex items-center gap-[2.2vh]">
-            <Stat label="In Stock" value={fmtInt(part.qty_on_hand)} />
-            <Stat label="Min" value={fmtInt(part.min_stock_level)} />
-            <Stat label="Max" value={fmtInt(part.max_stock_level)} />
-            <Stat label="Value" value={fmtMoney(part.stock_value)} />
-            <Stat label="Location" value={part.location || "—"} />
-            {part.rework_location && <Stat label="Rework bin" value={part.rework_location} />}
-            <Stat label={lastIssue ? "Not issued since" : "No issue recorded since"}
+          <div className="ml-auto flex flex-wrap items-stretch gap-[1vh]">
+            <TintCard small color={C.blue} label="In Stock" value={fmtInt(part.qty_on_hand)} />
+            <TintCard small color={C.amber} label="Min" value={fmtInt(part.min_stock_level)} />
+            <TintCard small color="#f97316" label="Max" value={fmtInt(part.max_stock_level)} />
+            <TintCard small color={C.green} label="Value" value={fmtMoney(part.stock_value)} />
+            <TintCard small color="#475569" label="Location" value={part.location || "—"} />
+            {part.rework_location && <TintCard small color={C.cyan} label="Rework bin" value={part.rework_location} />}
+            <TintCard small color={C.purple} label={lastIssue ? "Not issued since" : "No issue recorded since"}
               value={!loading && sinceAt ? `${fmtDay(sinceAt)}${lyingDays != null ? ` · ${lyingDays}d` : ""}` : "—"} />
           </div>
         </div>
@@ -3097,7 +3105,7 @@ function ErpGapView({ frame, onOpen, axis = "#64748b", grid = "#e2e8f0" }) {
     { k: "short", label: "Short vs ERP", color: "#dc2626" },
     { k: "excess", label: "Excess vs ERP", color: "#d97706" },
     { k: "no_physical", label: "Not counted", color: "#64748b" },
-    { k: "not_synced", label: "Not in ERP snapshot", color: "#64748b" },
+    { k: "not_synced", label: "Not in ERP snapshot", color: "#7c3aed" },
   ];
   const statusStyle = (st) =>
     st === "MATCH" ? { background: "rgba(16,185,129,0.18)", color: "var(--pill-green)" }
@@ -3131,15 +3139,11 @@ function ErpGapView({ frame, onOpen, axis = "#64748b", grid = "#e2e8f0" }) {
             </div>
           )}
         </div>
-        <div className="mt-[1vh] flex flex-wrap gap-[0.8vh]">
+        <div className="mt-[1.2vh] grid gap-[1vh]" style={{ gridTemplateColumns: "repeat(auto-fill, minmax(15vh, 1fr))" }}>
+          {s.accuracy_pct != null && <TintCard color="#047857" label="Accuracy" value={`${s.accuracy_pct}%`} sub="matched ÷ in both" />}
           {chips.map((ch) => (
-            <span key={ch.k} className="rounded-full px-[1.2vh] py-[0.3vh] text-[1.3vh] font-bold" style={{ background: `${ch.color}1a`, color: ch.color }}>
-              {ch.label}: {fmtInt(s[ch.k] ?? 0)}
-            </span>
+            <TintCard key={ch.k} color={ch.color} label={ch.label} value={fmtInt(s[ch.k] ?? 0)} sub="parts" />
           ))}
-          {s.accuracy_pct != null && (
-            <span className="rounded-full px-[1.2vh] py-[0.3vh] text-[1.3vh] font-bold" style={{ background: "#05966922", color: "#047857" }}>Accuracy: {s.accuracy_pct}%</span>
-          )}
         </div>
       </Card>
       <Card className="p-[1.6vh] overflow-auto">
@@ -3380,11 +3384,9 @@ function InventoryDrillView({ frame, axis = "#64748b", grid = "#e2e8f0" }) {
           ["Net Difference", fmtInt(s.net_difference_qty), "physical − ERP"], ["Shortage Qty", fmtInt(s.shortage_qty), `${fmtInt(s.shortage_parts)} parts`],
           ["Excess Qty", fmtInt(s.excess_qty), `${fmtInt(s.excess_parts)} parts`], ["Not Counted", fmtInt(s.not_counted_parts), "parts"],
         ].map(([label, value, sub]) => (
-          <Card key={label} className="p-[1.2vh]">
-            <div className="text-[1.25vh] text-[var(--dx-t3)]">{label}</div>
-            <div className="text-[2.6vh] font-extrabold tabular-nums text-[var(--dx-t1)]">{value}</div>
-            <div className="text-[1.15vh] text-[var(--dx-t4)] truncate">{sub}</div>
-          </Card>
+          <TintCard key={label} label={label} value={value} sub={sub}
+            color={{ Accuracy: STATUS.healthy, "Audit Completion": C.cyan, "ERP Qty": C.cyan, "Physical Qty": C.blue,
+              "Net Difference": C.purple, "Shortage Qty": STATUS.out, "Excess Qty": C.amber, "Not Counted": "#475569" }[label]} />
         ))}
       </div>
       <div className="grid grid-cols-1 xl:grid-cols-3 gap-[1.4vh]">
