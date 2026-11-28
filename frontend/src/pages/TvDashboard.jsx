@@ -2632,11 +2632,14 @@ function PartListView({ frame, onOpen, axis = "#64748b", grid = "#e2e8f0" }) {
             <GroupCards
               items={chartData.map((c, i) => ({
                 name: c.name, color: PIE[i % PIE.length], count: c.value, money: frame.deptMoney ? c.money : null,
-                extra: frame.deptMoney ? `${(frame.valueFmt || fmtInt)(c.money)} tied up above max`
+                extra: frame.deptMoney ? `${(frame.valueFmt || fmtInt)(c.money)} above max`
                   : frame.deptCritical ? `${fmtInt(c.out)} out of stock · ${fmtInt(c.below)} below min`
                     : `${fmtMoney(c.stockValue)} stock value`,
               }))}
               share={sharePct} moneyFirst={Boolean(frame.deptMoney)} active={deptPick}
+              // Excess is its own figure: "above max", not "tied up" - tied-up
+              // (excess + discontinued) is the Tied-up panel's word (28 Nov 2026).
+              caption={frame.deptMoney ? `excess above max · ${fmtInt(rows.length)} parts` : undefined}
               onPick={(n) => setDeptPick((p) => (p === n ? null : n))}
               note="Tap a department to show only its parts · tap anywhere outside it to show all" />
           ) : isByType ? (
