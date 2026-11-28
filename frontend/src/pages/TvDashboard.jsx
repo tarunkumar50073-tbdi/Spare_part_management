@@ -3385,7 +3385,7 @@ function MoveCalendar({ range, onChange, busy, idle = "Last 6 months" }) {
               </div>
               <div className="grid grid-cols-7 gap-y-[0.2vh]">
                 {days.map((d, i) => {
-                  if (!d) return <span key={`b${i}`} />;
+                  if (!d) return <span key={`b${i}`} className="h-[3.2vh]" />;
                   const v = iso(cur.y, cur.m, d);
                   const sel = v === start || (!start && inRange(v));
                   const future = v > today;
