@@ -1008,7 +1008,8 @@ export default function TvDashboard() {
   // its groups on the left to tap, every part on the right.
   const BAND = { "Out of Stock": "Critical", "Below Minimum": "Critical", "Above Maximum": "Excess", Healthy: "Healthy", Reorder: "Reorder" };
   const openHealthAll = () => openParts({ title: "Stock Health", rows: rows.filter((r) => BAND[r.status]), valueLabel: "Stock",
-    valueOf: (r) => r.qty_on_hand, chart: "byType", chartTitle: "Parts by health", groupOf: (r) => BAND[r.status], allGroups: true });
+    valueOf: (r) => r.qty_on_hand, chart: "byType", chartTitle: "Parts by health", groupOf: (r) => BAND[r.status], allGroups: true,
+    groupColor: (b) => ({ Healthy: STATUS.healthy, Reorder: STATUS.reorder, Critical: C.red, Excess: STATUS.above }[b] || "#94a3b8") });
   const openCatAll = () => openParts({ title: "Stock by Category", rows, valueLabel: "Stock", valueOf: (r) => r.qty_on_hand || 0,
     chart: "byType", chartTitle: "Parts by category", allGroups: true });
   const openStockValue = () => openParts({ title: "Stock Value", rows: rows.filter((r) => r.stock_value != null), valueLabel: "Value", valueOf: (r) => r.stock_value, valueFmt: fmtMoney, chart: "bySection", sectionNames: sectionName });
@@ -1031,6 +1032,8 @@ export default function TvDashboard() {
     return top;
   }, [rows]);
   const catTopNamed = useMemo(() => new Set(cats.filter((c) => c.name !== "Others").map((c) => c.name)), [cats]);
+  const statusColor = (st) => ({ Healthy: STATUS.healthy, Reorder: STATUS.reorder, "Out of Stock": C.red, "Below Minimum": C.amber,
+    "Above Maximum": STATUS.above }[st] || "#94a3b8");
   const openCat = (cat) => {
     if (!cat) return;
     const catRows = rows.filter((r) => {
@@ -1041,7 +1044,10 @@ export default function TvDashboard() {
     // a single type charts its parts by stock.
     openParts(cat === "Others"
       ? { title: "Others — by category", rows: catRows, valueLabel: "Stock", valueOf: (r) => r.qty_on_hand || 0, chart: "byType" }
-      : { title: `${cat} parts`, rows: catRows, valueLabel: "Stock", valueOf: (r) => r.qty_on_hand || 0 });
+      // A single type: its parts by status on the left to tap (28 Nov 2026:
+      // "inme status wise alag alag nhi kyia").
+      : { title: `${cat} parts`, rows: catRows, valueLabel: "Stock", valueOf: (r) => r.qty_on_hand || 0,
+        chart: "byType", chartTitle: "Parts by status", groupOf: (r) => r.status || "Not Counted", allGroups: true, groupColor: statusColor });
   };
 
   // The management block: one call, four panels. Undefined while loading, null
@@ -2467,7 +2473,7 @@ function PartListView({ frame, onOpen, axis = "#64748b", grid = "#e2e8f0" }) {
             // Ranked horizontal bars (not a donut) — tap a type to filter the list.
             <div className="h-full overflow-auto pr-[0.4vh] space-y-[0.6vh]">
               {chartData.map((c, i) => {
-                const col = PIE[i % PIE.length];
+                const col = frame.groupColor ? frame.groupColor(c.name) : PIE[i % PIE.length];
                 const active = pick === c.name;
                 return (
                   <button key={c.name} onClick={(e) => { e.stopPropagation(); setPick((p) => (p === c.name ? null : c.name)); }}
