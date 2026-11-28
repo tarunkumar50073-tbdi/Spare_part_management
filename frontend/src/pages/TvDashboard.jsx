@@ -1014,7 +1014,8 @@ export default function TvDashboard() {
   const openValueSection = (sid) => {
     if (sid == null) return;
     const secRows = rows.filter((r) => r.section_id === sid && r.stock_value != null);
-    openParts({ title: `Stock Value — ${sectionName[sid] || "Section"}`, rows: secRows, valueLabel: "Value", valueOf: (r) => r.stock_value, valueFmt: fmtMoney, top10: true });
+    openParts({ title: `Stock Value — ${sectionName[sid] || "Section"}`, rows: secRows, valueLabel: "Value", valueOf: (r) => r.stock_value, valueFmt: fmtMoney,
+      chart: "byType", chartTitle: "Stock value by category", allGroups: true, groupMoney: true, calm: true });
   };
   // "View Details" on Stock Health and Stock by Category (28 Nov 2026: "teeno
   // pe view details laga de"), as Stock Value by Section has: the whole list,
@@ -2402,7 +2403,7 @@ function AgeCell({ r, age }) {
 // the list is about money, else of the parts), then a card per group - its
 // name, its big figure, parts and share - in the group's colour. A card
 // filters the list or opens the group, as the list says.
-function GroupCards({ items, share, moneyFirst, active, onPick, note }) {
+function GroupCards({ items, share, moneyFirst, active, onPick, note, alert = moneyFirst, caption }) {
   const weight = (it) => (moneyFirst ? Number(it.money) || 0 : it.count || 0);
   const total = items.reduce((sum, it) => sum + weight(it), 0) || 1;
   const parts = items.reduce((sum, it) => sum + (it.count || 0), 0);
@@ -2433,13 +2434,13 @@ function GroupCards({ items, share, moneyFirst, active, onPick, note }) {
           2026: "patti and card thode uper kar ... niche khali jagah rh jaaye
           to koi baat nhi"). */}
       <div className="flex flex-col items-center justify-center text-center pt-[2.5vh] pb-[3vh]">
-        {moneyFirst
+        {moneyFirst && alert
           ? <span className="money-alert font-black tabular-nums inline-flex items-center gap-[1.4vh] leading-none" style={{ fontSize: "min(8vh, 5.5vw)" }}>
               <span aria-hidden="true" style={{ fontSize: "0.6em" }}>⚠</span>{fmtMoney(moneyTotal)}
             </span>
-          : <span className="dx-radiant font-black text-[var(--dx-t1)] tabular-nums leading-none" style={{ fontSize: "min(8vh, 5.5vw)" }}>{fmtInt(parts)}</span>}
+          : <span className="dx-radiant font-black text-[var(--dx-t1)] tabular-nums leading-none" style={{ fontSize: "min(8vh, 5.5vw)" }}>{moneyFirst ? fmtMoney(moneyTotal) : fmtInt(parts)}</span>}
         <span className="mt-[1vh] text-[2.2vh] font-semibold text-[var(--dx-t3)]">
-          {moneyFirst ? `tied up · ${fmtInt(parts)} parts` : `parts in ${fmtInt(items.length)} groups`}
+          {caption || (moneyFirst ? `tied up · ${fmtInt(parts)} parts` : `parts in ${fmtInt(items.length)} groups`)}
         </span>
       </div>
       <div className="flex h-[2.8vh] rounded-full overflow-hidden bg-[var(--dx-track)] mt-[0.6vh]">
@@ -2544,13 +2545,15 @@ function PartListView({ frame, onOpen, axis = "#64748b", grid = "#e2e8f0" }) {
     });
     const order = frame.groupOrder;
     return Object.entries(by)
-      .sort((a, b) => (order ? order.indexOf(a[0]) - order.indexOf(b[0]) : b[1] - a[1]))
+      .sort((a, b) => (order ? order.indexOf(a[0]) - order.indexOf(b[0])
+        : frame.groupMoney ? (money[b[0]] || 0) - (money[a[0]] || 0) : b[1] - a[1]))
       .slice(0, frame.allGroups ? 999 : 10).map(([name, value]) => ({ name, value, money: money[name] || 0 }));
   })();
   const bySection = (() => {
     const by = {};
-    rows.forEach((r) => { if (r.section_id != null) by[r.section_id] = (by[r.section_id] || 0) + (valueOf(r) || 0); });
-    return Object.entries(by).map(([sid, value]) => ({ sid: Number(sid), name: sectionNames[sid] || "—", value: Math.round(value) }))
+    const cnt = {};
+    rows.forEach((r) => { if (r.section_id != null) { by[r.section_id] = (by[r.section_id] || 0) + (valueOf(r) || 0); cnt[r.section_id] = (cnt[r.section_id] || 0) + 1; } });
+    return Object.entries(by).map(([sid, value]) => ({ sid: Number(sid), name: sectionNames[sid] || "—", value: Math.round(value), count: cnt[sid] || 0 }))
       .sort((a, b) => b.value - a.value).map((it, i) => ({ ...it, color: PIE[i % PIE.length] }));
   })();
   // The drill was opened before the board's parts list arrived (or after it
@@ -2642,47 +2645,20 @@ function PartListView({ frame, onOpen, axis = "#64748b", grid = "#e2e8f0" }) {
                 name: c.name, color: frame.groupColor ? frame.groupColor(c.name) : PIE[i % PIE.length],
                 count: c.value, money: frame.groupMoney ? c.money : null,
               }))}
-              share={sharePct} moneyFirst={Boolean(frame.groupMoney)} active={pick}
+              share={sharePct} moneyFirst={Boolean(frame.groupMoney)} active={pick} alert={!frame.calm}
+              caption={frame.calm ? `stock value · ${fmtInt(rows.length)} parts` : undefined}
               onPick={(n) => (frame.groupOpen ? frame.groupOpen(n) : setPick((p) => (p === n ? null : n)))}
               note={frame.groupOpen ? "Tap a card to open its parts · Back returns here" : "Tap a card to show only its parts · tap anywhere outside it to show all"} />
           ) : isBySection ? (
-            <div className="h-full flex items-center gap-[1.5vh]">
-              <div className="h-full aspect-square relative shrink-0" style={{ maxWidth: "36vh" }} onClick={(e) => e.stopPropagation()}>
-                <ResponsiveContainer width="100%" height="100%">
-                  <PieChart>
-                    <defs>
-                      {chartData.map((c, i) => {
-                        const g = GRAD[c.color] || [c.color, c.color];
-                        return <linearGradient key={i} id={`sg-${i}`} x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor={g[0]} /><stop offset="1" stopColor={g[1]} /></linearGradient>;
-                      })}
-                    </defs>
-                    <Pie data={chartData} dataKey="value" nameKey="name" innerRadius="60%" outerRadius="88%"
-                      paddingAngle={1} stroke="none" isAnimationActive={false} onClick={onBarClick}>
-                      {chartData.map((c, i) => <Cell key={i} fill={`url(#sg-${i})`} cursor="pointer"
-                        fillOpacity={secPick == null || secPick === c.sid ? 1 : 0.25} />)}
-                    </Pie>
-                  </PieChart>
-                </ResponsiveContainer>
-                {/* The picked section's value in the hub; tap outside -> the total
-                    again (18 Nov 2026: "jis dept par select uski value"). */}
-                {(() => {
-                  const sel = secPick != null ? chartData.find((c) => c.sid === secPick) : null;
-                  return <DonutHub value={fmtV(sel ? sel.value : chartTotal)} label={sel ? sel.name : "Total value"} size="3.4vh" />;
-                })()}
-              </div>
-              <div className="flex-1 min-w-0 space-y-[0.5vh]">
-                {chartData.map((c) => (
-                  <button key={c.sid} onClick={(e) => { e.stopPropagation(); setSecPick((p) => (p === c.sid ? null : c.sid)); }}
-                    className={`w-full flex items-center gap-[1vh] text-[1.6vh] rounded-md px-[0.6vh] py-[0.5vh] transition-colors ${secPick === c.sid ? "bg-[var(--dx-track)]" : "hover:bg-[var(--dx-track)]"}`}>
-                    <span className="w-[1.4vh] h-[1.4vh] rounded-full shrink-0" style={{ background: gradCss(c.color), boxShadow: `0 1px 4px ${c.color}66` }} />
-                    <span className="flex-1 text-left text-[var(--dx-t2)] truncate">{c.name}</span>
-                    <span className="dx-radiant font-bold text-[var(--dx-t1)] whitespace-nowrap">{fmtV(c.value)}</span>
-                    <span className="w-[5vh] text-right text-[var(--dx-t4)]">{sharePct(c.value)}</span>
-                  </button>
-                ))}
-                <div className="text-[1.2vh] text-[var(--dx-t4)] pt-[0.3vh] pl-[0.6vh]">Tap a section to filter the list · tap anywhere outside it to show all</div>
-              </div>
-            </div>
+            // Stock value by section in the same ribbon + cards as every other
+            // grouped drill (28 Nov 2026: "stock value and stock value by section
+            // m tune ye implement nhi kiya").
+            <GroupCards
+              items={chartData.map((c) => ({ name: c.name, color: c.color, count: c.count, money: c.value }))}
+              share={sharePct} moneyFirst alert={false} caption={`stock value · ${fmtInt(rows.length)} parts`}
+              active={secPick != null ? (chartData.find((c) => c.sid === secPick) || {}).name : null}
+              onPick={(n) => { const c = chartData.find((x) => x.name === n); if (c) setSecPick((p) => (p === c.sid ? null : c.sid)); }}
+              note="Tap a section to show only its parts · tap anywhere outside it to show all" />
           ) : (
             // A ranking reads across: HORIZONTAL bars, the part no. and its
             // description beside each, the money at the bar's end (the store's
