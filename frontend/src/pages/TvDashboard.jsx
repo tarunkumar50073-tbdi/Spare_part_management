@@ -1897,11 +1897,6 @@ export default function TvDashboard() {
               </div>
               {/* The age note gives its line to the discontinued row when there is
                   one (the board must stay one screen); it is still the bands' hover text. */}
-              {!discRow && (
-                <div className="hidden landscape:block mt-[0.6vh] text-[1.1vh] leading-tight text-[var(--dx-t4)] truncate">
-                  Age = days since the last ERP inward (GRN / gate){aging.horizon ? ` · ERP history from ${fmtIsoDay(aging.horizon)}` : ""}
-                </div>
-              )}
             </>
           )}
         {/* Discontinued stock: money that will not be used either. It had its
@@ -2027,9 +2022,6 @@ export default function TvDashboard() {
               </div>
               <div className="h-[6.2vh] landscape:h-auto landscape:flex-1 landscape:min-h-[9vh]">
                 <TrendChart points={trendPts} axis={axisColor} grid={gridColor} tickPx={tickPx} onOpen={openTrendNow} />
-              </div>
-              <div className="hidden landscape:block mt-[0.3vh] text-[1.1vh] leading-tight text-[var(--dx-t4)] truncate">
-                At today's rate{trend.loads?.[0] ? ` · ${fmtIsoDay(trend.loads[0].date)}: ${fmtMoney(trend.loads[0].value)} Excel load` : ""}
               </div>
             </>
           )}
@@ -2254,12 +2246,6 @@ function ValueTrendView({ frame, axis = "#64748b", grid = "#e2e8f0" }) {
   const span = (p) => (p.from === p.to ? fmtIsoDay(p.to) : `${fmtIsoDay(p.from)} – ${fmtIsoDay(p.to)}`);
   return (
     <div className="flex flex-col gap-[1.4vh]">
-      <Card className="p-[1.5vh] text-[1.55vh] font-medium text-[var(--dx-t2)] border-l-4" style={{ borderLeftColor: C.blue }}>
-        Stock value today {fmtMoney(t.value)}. Each point is what the stock was worth at the end of that {v.label.toLowerCase()}:
-        today's stock worked back through the app's ledger, all at today's rate.
-        {t.unrated_parts ? ` ${fmtInt(t.unrated_parts)} part(s) with stock but no rate are not counted.` : ""}
-        {(t.loads || []).map((l) => ` ${fmtIsoDay(l.date)}: ${fmtMoney(l.value)} came in by an Excel load (${fmtInt(l.parts)} parts) — a load, not buying.`).join("")}
-      </Card>
       <Card className="p-[1.6vh] flex flex-col">
         <div className="flex flex-wrap items-center justify-between gap-[1vh] mb-[1vh]">
           <h3 className="dx-radiant text-[1.8vh] font-bold text-[var(--dx-t1)]">By {v.label.toLowerCase()} · {trendUnit(pts).unit}</h3>
@@ -2990,7 +2976,7 @@ function FlowDetailView({ frame, onOpen }) {
           {t.label} · {fmtInt(rows.length)} parts · tap a row for that part&apos;s history
         </h3>
         <div className="text-[1.3vh] text-[var(--dx-t4)] mb-[1vh]">
-          {fmtIsoDay(d.from)} – {fmtIsoDay(d.to)} · {t.note}{cur?.unrated ? ` · ${fmtInt(cur.unrated)} part(s) have no rate, so no value` : ""} · the qty total adds parts of different units
+          {fmtIsoDay(d.from)} – {fmtIsoDay(d.to)}
         </div>
         <table className="w-full text-[1.45vh]">
           <thead>
@@ -3055,9 +3041,6 @@ function TxnListView({ frame, onOpen, axis = "#64748b", grid = "#e2e8f0" }) {
   const rows = frame.rows || [];
   return (
     <div className="flex flex-col gap-[1.4vh] h-full">
-      {frame.note && (
-        <Card className="p-[1.5vh] text-[1.55vh] font-medium text-[var(--dx-t2)] border-l-4" style={{ borderLeftColor: "#7c3aed" }}>{frame.note}</Card>
-      )}
       <Card className="p-[1.6vh] overflow-auto flex-1">
         <h3 className="dx-radiant text-[1.8vh] font-bold text-[var(--dx-t1)] mb-[1vh]">
           {frame.loading ? "Loading movements…" : `${rows.length} movement(s) · tap a row for that part's history`}
@@ -3116,7 +3099,6 @@ function ErpGapView({ frame, onOpen, axis = "#64748b", grid = "#e2e8f0" }) {
     <div className="grid grid-cols-1 xl:grid-cols-2 gap-[1.4vh] h-full">
       <Card className="p-[1.6vh] flex flex-col">
         <h3 className="dx-radiant mb-[1vh] text-[1.8vh] font-bold text-[var(--dx-t1)]">Biggest ERP vs App gaps</h3>
-        {frame.note && <p className="mb-[1vh] text-[1.4vh] text-[var(--dx-t3)]">{frame.note}</p>}
         <div className="min-h-[30vh] flex-1">
           {top.length ? (
             <ResponsiveContainer width="100%" height="100%">
@@ -3209,16 +3191,11 @@ function SrvListView({ frame }) {
   const fresh = rc && frame.erp ? erpFreshness(frame.erp) : null;
   return (
     <div className="flex flex-col gap-[1.4vh] h-full">
-      <Card className="p-[1.5vh] text-[1.55vh] font-medium text-[var(--dx-t2)] border-l-4" style={{ borderLeftColor: "#7c3aed" }}>
-        {rc
-          ? "ERP GRNs of this store's parts waiting for the Maintenance / Tool Room quality clearance in ERP, or to be checked against ERP (each GRN with its parts under it) — read from ERP. Not store stock until ERP accepts them; the accepted qty is then added once, by itself."
-          : "Material that has arrived and is waiting for an SRV to be raised or for an engineer's clearance — as recorded in this app's SRV register."}
-        {fresh && (
-          <span className="block mt-[0.5vh] text-[1.3vh]" style={{ color: fresh.stale ? "#d97706" : "var(--dx-t4)" }}>
-            {fresh.text}{fresh.stale && fresh.staleText ? ` — ${fresh.staleText}` : ""}
-          </span>
-        )}
-      </Card>
+      {fresh && fresh.stale && (
+        <div className="text-[1.4vh] font-semibold" style={{ color: "#d97706" }}>
+          {fresh.text}{fresh.staleText ? ` — ${fresh.staleText}` : ""}
+        </div>
+      )}
       <Card className="p-[1.6vh] overflow-auto flex-1">
         <h3 className="dx-radiant text-[1.8vh] font-bold text-[var(--dx-t1)] mb-[1vh]">
           {frame.loading ? (rc ? "Loading pending GRNs…" : "Loading pending lines…")
