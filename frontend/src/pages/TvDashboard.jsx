@@ -1285,6 +1285,12 @@ export default function TvDashboard() {
   // All excess parts, grouped on the left by how long they have waited, each
   // band with its parts and ₹ tied up (28 Nov 2026: "tied up me view detail me
   // bhi kitne din se pending and kitni value"); a band opens its own list.
+  // All money tied up: above max (every aged excess part) plus the whole
+  // stock of discontinued parts - one figure on the panel and in its drill.
+  const tiedTotal = useMemo(() => {
+    const ex = agingBands ? rows.filter((r) => agingBands[r.part_id] && !r.discontinued).reduce((a, r) => a + excessOf(r), 0) : (aging?.total?.value || 0);
+    return ex + disc.held.reduce((a, r) => a + (Number(r.stock_value) || 0), 0);
+  }, [rows, agingBands, aging, disc]);
   const openAgingAll = () => {
     const buckets = aging?.buckets || [];
     const nameOf = (key) => { const b = buckets.find((x) => x.key === key); return b ? (b.key === "none" && agingSince ? `No inward since ${agingSince}` : b.label) : "—"; };
@@ -1875,12 +1881,16 @@ export default function TvDashboard() {
           ) : (
             <>
               {/* The idle money and each band open their excess parts. */}
+              {/* The headline is ALL the money tied up - above max plus discontinued
+                  stock - the same figure View Details opens with (28 Nov 2026:
+                  "1.19 cr kyun h ande 1.76 h ??? and 1.19 bhi bling ho"); the idle
+                  part of it is named beside it. */}
               <Tap className="flex items-center gap-[0.8vh] min-w-0 rounded-lg px-[0.3vh] -mx-[0.3vh]"
-                onOpen={() => openAgeBands(["91+", "none"], "Excess Aging — idle 91+ days or no inward")}
-                label={`Idle 91+ days or no inward: ${fmtInt(aging.idle?.parts)} parts, ${fmtMoney(aging.idle?.value)}. Open the list`}>
-                <span className="shrink-0 text-[2.1vh] landscape:text-[2.6vh] font-extrabold leading-none tabular-nums" style={{ color: "var(--pill-red)" }}>{fmtMoney(aging.idle?.value)}</span>
+                onOpen={openAgingAll}
+                label={`Tied up: ${fmtMoney(tiedTotal)}. Open the list`}>
+                <span className="money-alert shrink-0 text-[2.1vh] landscape:text-[2.6vh] font-extrabold leading-none tabular-nums">{fmtMoney(tiedTotal)}</span>
                 <span className="min-w-0 text-[1.05vh] landscape:text-[1.2vh] leading-tight text-[var(--dx-t3)] line-clamp-2">
-                  idle 91+ days or no inward{agingIdlePct != null ? ` · ${agingIdlePct}% of ${fmtMoney(aging.total.value)} above max` : ""}
+                  tied up · {fmtMoney(aging.idle?.value)} idle 91+ days or no inward{disc.value ? ` · ${fmtMoney(disc.value)} discontinued` : ""}
                 </span>
               </Tap>
               <div className="mt-[0.4vh] landscape:mt-[0.7vh] space-y-[0.3vh] landscape:space-y-[0.5vh]"
