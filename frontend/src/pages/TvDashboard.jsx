@@ -2383,6 +2383,56 @@ function AgeCell({ r, age }) {
   );
 }
 
+// A grouped list as a ribbon and cards (28 Nov 2026: "Option 1 laga de sabhi
+// cards me"): one strip on top split by each group's share (of the money when
+// the list is about money, else of the parts), then a card per group - its
+// name, its big figure, parts and share - in the group's colour. A card
+// filters the list or opens the group, as the list says.
+function GroupCards({ items, share, moneyFirst, active, onPick, note }) {
+  const weight = (it) => (moneyFirst ? Number(it.money) || 0 : it.count || 0);
+  const total = items.reduce((sum, it) => sum + weight(it), 0) || 1;
+  const parts = items.reduce((sum, it) => sum + (it.count || 0), 0);
+  const moneyTotal = items.reduce((sum, it) => sum + (Number(it.money) || 0), 0);
+  return (
+    <div className="h-full overflow-auto pr-[0.4vh]">
+      <div className="flex items-baseline gap-[1vh] mb-[0.8vh]">
+        <span className="dx-radiant text-[2.6vh] font-extrabold text-[var(--dx-t1)] tabular-nums">
+          {moneyFirst ? fmtMoney(moneyTotal) : fmtInt(parts)}
+        </span>
+        <span className="text-[1.35vh] text-[var(--dx-t3)]">{moneyFirst ? `tied up · ${fmtInt(parts)} parts` : `parts in ${fmtInt(items.length)} groups`}</span>
+      </div>
+      <div className="flex h-[1.6vh] rounded-full overflow-hidden bg-[var(--dx-track)] mb-[1.2vh]">
+        {items.map((it) => (
+          <span key={it.name} title={`${it.name}: ${moneyFirst ? fmtMoney(it.money) : fmtInt(it.count)}`}
+            style={{ width: `${(weight(it) / total) * 100}%`, background: gradCss(it.color, 90) }} />
+        ))}
+      </div>
+      <div className="grid gap-[0.8vh]" style={{ gridTemplateColumns: "repeat(auto-fill, minmax(17vh, 1fr))" }}>
+        {items.map((it) => {
+          const on = active === it.name;
+          return (
+            <button key={it.name} type="button" onClick={(e) => { e.stopPropagation(); onPick(it.name); }}
+              className={`text-left rounded-xl px-[1.1vh] py-[0.9vh] transition-colors hover:ring-1 hover:ring-[var(--dx-border)] ${on ? "ring-2" : ""}`}
+              style={{ background: "var(--dx-track)", borderTop: `0.45vh solid ${it.color}`, borderRadius: 0, ...(on ? { boxShadow: `inset 0 0 0 2px ${it.color}` } : {}) }}>
+              <div className="text-[1.4vh] font-bold truncate" style={{ color: it.color }} title={it.name}>{it.name}</div>
+              <div className="dx-radiant text-[2.2vh] font-extrabold text-[var(--dx-t1)] tabular-nums leading-tight">
+                {moneyFirst ? fmtMoney(it.money) : fmtInt(it.count)}
+              </div>
+              <div className="text-[1.2vh] text-[var(--dx-t3)] tabular-nums">
+                {moneyFirst
+                  ? `${fmtInt(it.count)} parts · ${moneyTotal ? (((Number(it.money) || 0) / moneyTotal) * 100 < 1 ? (((Number(it.money) || 0) / moneyTotal) * 100).toFixed(1) : Math.round(((Number(it.money) || 0) / moneyTotal) * 100)) : 0}% of ₹`
+                  : `${it.money != null ? `${fmtMoney(it.money)} · ` : ""}${share(it.count)}`}
+              </div>
+              {it.extra && !moneyFirst && <div className="text-[1.1vh] text-[var(--dx-t4)] truncate">{it.extra}</div>}
+            </button>
+          );
+        })}
+      </div>
+      {note && <div className="text-[1.2vh] text-[var(--dx-t4)] pt-[0.8vh]">{note}</div>}
+    </div>
+  );
+}
+
 function PartListView({ frame, onOpen, axis = "#64748b", grid = "#e2e8f0" }) {
   const rows = frame.rows || [];
   // `valueOf` is also every object's inherited method, so only the frame's OWN
@@ -2499,56 +2549,25 @@ function PartListView({ frame, onOpen, axis = "#64748b", grid = "#e2e8f0" }) {
           {!chartData.length ? (
             <div className="h-full flex items-center justify-center text-[var(--dx-t4)] text-[1.6vh]">No parts</div>
           ) : isByDept ? (
-            <div className="h-full overflow-auto pr-[0.4vh] space-y-[0.7vh]">
-              {chartData.map((c, i) => {
-                const col = PIE[i % PIE.length];
-                const active = deptPick === c.name;
-                return (
-                  <button key={c.name} onClick={(e) => { e.stopPropagation(); setDeptPick((p) => (p === c.name ? null : c.name)); }}
-                    className={`w-full text-left rounded-md px-[0.8vh] py-[0.7vh] transition-colors ${active ? "bg-[var(--dx-track)] ring-1 ring-[var(--dx-border)]" : "hover:bg-[var(--dx-track)]"}`}>
-                    <span className="flex items-center gap-[1.2vh] text-[1.65vh]">
-                      <span className="w-[1.4vh] h-[1.4vh] rounded-full shrink-0" style={{ background: gradCss(col), boxShadow: `0 1px 4px ${col}66` }} />
-                      <span className="flex-1 min-w-0 font-semibold text-[var(--dx-t1)] truncate">{c.name}</span>
-                      <span className="dx-radiant font-extrabold text-[var(--dx-t1)] text-[2vh] whitespace-nowrap">{fmtInt(c.value)}</span>
-                      <span className="w-[5vh] text-right text-[var(--dx-t4)]">{sharePct(c.value)}</span>
-                    </span>
-                    <span className="ml-[2.6vh] mt-[0.4vh] block h-[1.2vh] rounded-full bg-[var(--dx-track)] overflow-hidden">
-                      <span className="block h-full rounded-full" style={{ width: `${Math.max(3, (c.value / (chartData[0]?.value || 1)) * 100)}%`, background: gradCss(col, 90) }} />
-                    </span>
-                    <span className="ml-[2.6vh] mt-[0.3vh] block text-[1.25vh] text-[var(--dx-t3)]">
-                      {frame.deptMoney
-                        ? <span style={{ color: "var(--pill-blue)" }}>{(frame.valueFmt || fmtInt)(c.money)} tied up above maximum</span>
-                        : frame.deptCritical
-                          ? <><span style={{ color: "var(--pill-red)" }}>{fmtInt(c.out)} out of stock</span> · <span style={{ color: "var(--pill-amber)" }}>{fmtInt(c.below)} below minimum</span></>
-                          : <span>{fmtMoney(c.stockValue)} stock value</span>}
-                    </span>
-                  </button>
-                );
-              })}
-              <div className="text-[1.2vh] text-[var(--dx-t4)] pt-[0.3vh] pl-[0.6vh]">Tap a department to show only its parts · tap anywhere outside it to show all</div>
-            </div>
+            <GroupCards
+              items={chartData.map((c, i) => ({
+                name: c.name, color: PIE[i % PIE.length], count: c.value, money: frame.deptMoney ? c.money : null,
+                extra: frame.deptMoney ? `${(frame.valueFmt || fmtInt)(c.money)} tied up above max`
+                  : frame.deptCritical ? `${fmtInt(c.out)} out of stock · ${fmtInt(c.below)} below min`
+                    : `${fmtMoney(c.stockValue)} stock value`,
+              }))}
+              share={sharePct} moneyFirst={Boolean(frame.deptMoney)} active={deptPick}
+              onPick={(n) => setDeptPick((p) => (p === n ? null : n))}
+              note="Tap a department to show only its parts · tap anywhere outside it to show all" />
           ) : isByType ? (
-            // Ranked horizontal bars (not a donut) — tap a type to filter the list.
-            <div className="h-full overflow-auto pr-[0.4vh] space-y-[0.6vh]">
-              {chartData.map((c, i) => {
-                const col = frame.groupColor ? frame.groupColor(c.name) : PIE[i % PIE.length];
-                const active = pick === c.name;
-                return (
-                  <button key={c.name} onClick={(e) => { e.stopPropagation(); if (frame.groupOpen) frame.groupOpen(c.name); else setPick((p) => (p === c.name ? null : c.name)); }}
-                    className={`w-full flex items-center gap-[1.2vh] text-[1.5vh] rounded-md px-[0.6vh] py-[0.55vh] transition-colors ${active ? "bg-[var(--dx-track)]" : "hover:bg-[var(--dx-track)]"}`}>
-                    <span className="w-[1.4vh] h-[1.4vh] rounded-full shrink-0" style={{ background: gradCss(col), boxShadow: `0 1px 4px ${col}66` }} />
-                    <span className="w-[16vh] shrink-0 text-left text-[var(--dx-t2)] truncate">{c.name}</span>
-                    <span className="flex-1 h-[1.5vh] rounded-full overflow-hidden bg-[var(--dx-track)]">
-                      <span className="block h-full rounded-full" style={{ width: `${Math.max(3, (c.value / (chartData[0]?.value || 1)) * 100)}%`, background: gradCss(col, 90) }} />
-                    </span>
-                    <span className="dx-radiant font-bold text-[var(--dx-t1)] whitespace-nowrap w-[8vh] text-right">{fmtInt(c.value)}</span>
-                    {frame.groupMoney && <span className="font-semibold whitespace-nowrap w-[10vh] text-right" style={{ color: "var(--pill-red)" }}>{fmtMoney(c.money)}</span>}
-                    <span className="w-[5vh] text-right text-[var(--dx-t4)]">{sharePct(c.value)}</span>
-                  </button>
-                );
-              })}
-              <div className="text-[1.2vh] text-[var(--dx-t4)] pt-[0.3vh] pl-[0.6vh]">{frame.groupOpen ? "Tap one to open its parts · Back returns here" : "Tap a type to filter the list · tap anywhere outside it to show all"}</div>
-            </div>
+            <GroupCards
+              items={chartData.map((c, i) => ({
+                name: c.name, color: frame.groupColor ? frame.groupColor(c.name) : PIE[i % PIE.length],
+                count: c.value, money: frame.groupMoney ? c.money : null,
+              }))}
+              share={sharePct} moneyFirst={Boolean(frame.groupMoney)} active={pick}
+              onPick={(n) => (frame.groupOpen ? frame.groupOpen(n) : setPick((p) => (p === n ? null : n)))}
+              note={frame.groupOpen ? "Tap a card to open its parts · Back returns here" : "Tap a card to show only its parts · tap anywhere outside it to show all"} />
           ) : isBySection ? (
             <div className="h-full flex items-center gap-[1.5vh]">
               <div className="h-full aspect-square relative shrink-0" style={{ maxWidth: "36vh" }} onClick={(e) => e.stopPropagation()}>
