@@ -2395,15 +2395,15 @@ function GroupCards({ items, share, moneyFirst, active, onPick, note }) {
   const moneyTotal = items.reduce((sum, it) => sum + (Number(it.money) || 0), 0);
   return (
     <div className="h-full overflow-auto pr-[0.4vh] flex flex-col">
-      <div className="flex items-baseline gap-[1vh] mb-[0.8vh]">
+      <div className="flex items-baseline gap-[1.2vh] mb-[0.8vh]">
         {moneyFirst
           ? <span className="money-alert text-[4.2vh] font-black tabular-nums inline-flex items-center gap-[0.8vh] leading-none">
               <span aria-hidden="true">⚠</span>{fmtMoney(moneyTotal)}
             </span>
-          : <span className="dx-radiant text-[2.6vh] font-extrabold text-[var(--dx-t1)] tabular-nums">{fmtInt(parts)}</span>}
-        <span className="text-[1.35vh] text-[var(--dx-t3)]">{moneyFirst ? `tied up · ${fmtInt(parts)} parts` : `parts in ${fmtInt(items.length)} groups`}</span>
+          : <span className="dx-radiant text-[4.2vh] font-black text-[var(--dx-t1)] tabular-nums leading-none">{fmtInt(parts)}</span>}
+        <span className="text-[1.8vh] font-semibold text-[var(--dx-t3)]">{moneyFirst ? `tied up · ${fmtInt(parts)} parts` : `parts in ${fmtInt(items.length)} groups`}</span>
       </div>
-      <div className="flex h-[1.6vh] rounded-full overflow-hidden bg-[var(--dx-track)] mb-[0.6vh]">
+      <div className="flex h-[2.6vh] rounded-full overflow-hidden bg-[var(--dx-track)] mb-[0.9vh] mt-[0.6vh]">
         {items.map((it) => (
           <span key={it.name} title={`${it.name}: ${moneyFirst ? fmtMoney(it.money) : fmtInt(it.count)}`}
             style={{ width: `${(weight(it) / total) * 100}%`, background: gradCss(it.color, 90) }} />
@@ -2411,10 +2411,10 @@ function GroupCards({ items, share, moneyFirst, active, onPick, note }) {
       </div>
       {/* What each colour of the strip is (28 Nov 2026: "patti k color kya
           show kar rhe h ??? legend bna dena"). */}
-      <div className="flex flex-wrap gap-x-[1.6vh] gap-y-[0.3vh] mb-[1.2vh] text-[1.25vh]">
+      <div className="flex flex-wrap gap-x-[2vh] gap-y-[0.5vh] mb-[1.4vh] text-[1.6vh]">
         {items.map((it) => (
           <span key={it.name} className="inline-flex items-center gap-[0.5vh] whitespace-nowrap">
-            <span className="w-[1.1vh] h-[1.1vh] rounded-sm shrink-0" style={{ background: it.color }} />
+            <span className="w-[1.5vh] h-[1.5vh] rounded-sm shrink-0" style={{ background: it.color }} />
             <span className="font-semibold" style={{ color: it.color }}>{it.name}</span>
             <span className="text-[var(--dx-t3)] tabular-nums">{moneyFirst ? fmtMoney(it.money) : fmtInt(it.count)}</span>
           </span>
@@ -2445,7 +2445,7 @@ function GroupCards({ items, share, moneyFirst, active, onPick, note }) {
           );
         })}
       </div>
-      {note && <div className="text-[1.2vh] text-[var(--dx-t4)] pt-[0.8vh]">{note}</div>}
+      {note && <div className="text-[1.4vh] text-[var(--dx-t4)] pt-[1vh]">{note}</div>}
     </div>
   );
 }
@@ -2561,7 +2561,7 @@ function PartListView({ frame, onOpen, axis = "#64748b", grid = "#e2e8f0" }) {
       onClick={picked ? clearPick : undefined}>
       {hasChart && (
       <Card className="p-[1.6vh] flex flex-col">
-        <h3 className="dx-radiant text-[1.8vh] font-bold text-[var(--dx-t1)] mb-[1vh]">{chartTitle}</h3>
+        <h3 className="dx-radiant text-[2.1vh] font-bold text-[var(--dx-t1)] mb-[1vh]">{chartTitle}</h3>
         <div className="flex-1 min-h-[36vh]">
           {!chartData.length ? (
             <div className="h-full flex items-center justify-center text-[var(--dx-t4)] text-[1.6vh]">No parts</div>
