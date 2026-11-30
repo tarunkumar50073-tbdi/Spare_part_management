@@ -32,6 +32,12 @@ def test_not_configured_raises(monkeypatch):
 def test_sync_maps_and_casts(monkeypatch):
     svc = ERPSyncService()
     monkeypatch.setattr(svc.erp, "configured", lambda: True)
+    # Gate entries / GRN lines are history now (older rows are kept), so rows
+    # other tests left behind outside the refresh window would stay: start clean.
+    from app.extensions import db
+    GateEntry.query.filter_by(store_code="CHILD_PART").delete()
+    ReceivingRegister.query.filter_by(store_code="CHILD_PART").delete()
+    db.session.commit()
 
     def fake_fetch(table, columns, since_col=None, since_date=None, until_date=None):
         if until_date is not None:          # the one-time history load: nothing older in this ERP

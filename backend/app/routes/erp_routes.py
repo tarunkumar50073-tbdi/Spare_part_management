@@ -9,7 +9,8 @@ from app.services.erp_sync_service import ERPSyncService
 from app.services.erp_db_client import ERPDBNotConfigured
 from app.utils.validators import validate_payload
 from app.utils.response import success_response
-from app.utils.authz import machine_required, admin_required
+from app.utils.authz import machine_required, admin_required, signed_in_required
+from app.utils.authz import current_user
 
 bp = Blueprint("erp", __name__, url_prefix="/api/v1/erp")
 service = ERPStockSyncService()
@@ -67,3 +68,40 @@ def erp_db_ping():
         return success_response({"ok": False, "configured": False}, "ERP DB is not configured")
     except Exception as exc:  # noqa: BLE001 — surface a connection failure as data, not a 500
         return success_response({"ok": False, "error": type(exc).__name__})
+
+
+# ---- ERP Settings (Settings page, 30 Nov 2026) ----
+@bp.route("/settings", methods=["GET"])
+@admin_required
+def erp_settings_get():
+    """This machine's ERP connection settings; the password only as set / not set."""
+    from app.services.erp_settings_service import ERPSettingsService
+    return success_response(ERPSettingsService().get())
+
+
+@bp.route("/settings", methods=["PUT"])
+@admin_required
+@signed_in_required
+def erp_settings_put():
+    """Save the ERP settings into this machine's .env (old file kept as
+    .env.bak-<stamp>) and, unless {"restart": false}, restart the ERP
+    connection with them."""
+    from app.services.erp_settings_service import ERPSettingsService
+    body = request.get_json(force=True) or {}
+    svc = ERPSettingsService()
+    user = current_user()
+    saved = svc.save(body.get("values") or {}, user.username if user else "?")
+    result = {"saved": saved, "settings": svc.get()}
+    if body.get("restart", True):
+        result["restart"] = svc.restart()
+    msg = (f"Saved {len(saved['changed'])} setting(s)" if saved["changed"] else "Nothing changed")
+    return success_response(result, msg)
+
+
+@bp.route("/settings/restart", methods=["POST"])
+@admin_required
+@signed_in_required
+def erp_settings_restart():
+    """Restart the ERP connection with the current settings and read ERP now."""
+    from app.services.erp_settings_service import ERPSettingsService
+    return success_response(ERPSettingsService().restart())

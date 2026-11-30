@@ -521,12 +521,16 @@ class ERPSyncService:
             # is exactly why the mirror could sit days behind ERP.
             time.sleep(3)  # let the app finish starting before the first pull
             while True:
-                try:
-                    with app.app_context():
-                        self.sync_all()
-                except Exception as exc:  # noqa: BLE001 — never let the poller thread die
-                    ERPSyncService._last_error = f"{type(exc).__name__}: {exc}"
-                    logger.exception("ERP sync failed")
-                time.sleep(interval)
+                # The interval is read every round, so a change from the ERP
+                # Settings page applies without restarting the app; 0 pauses.
+                every = int(app.config.get("ERP_SYNC_POLL_SECONDS", interval) or 0)
+                if every > 0:
+                    try:
+                        with app.app_context():
+                            self.sync_all()
+                    except Exception as exc:  # noqa: BLE001 — never let the poller thread die
+                        ERPSyncService._last_error = f"{type(exc).__name__}: {exc}"
+                        logger.exception("ERP sync failed")
+                time.sleep(every if every > 0 else 60)
 
         threading.Thread(target=loop, name="erp-sync-poller", daemon=True).start()

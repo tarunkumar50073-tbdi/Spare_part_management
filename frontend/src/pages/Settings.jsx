@@ -18,7 +18,8 @@ import { printerStatusKey } from "../components/label/usePrinterStatus.js";
 import { downloadFile } from "../utils/download.js";
 import { helperStatus } from "../utils/labelHelper.js";
 import { partKioskService } from "../services/partKioskService.js";
-import { Search as KioskIcon } from "lucide-react";
+import { Search as KioskIcon, Database as ErpIcon } from "lucide-react";
+import api from "../services/api";
 
 // Shortcuts to the admin-manageable screens that already exist — one place to
 // reach everything, instead of rebuilding them here.
@@ -298,6 +299,92 @@ function KioskLinkBox() {
           <a href={url} target="_blank" rel="noreferrer" className="btn-secondary">Open</a>
         </div>
       )}
+    </div>
+  );
+}
+
+// ERP Settings (30 Nov 2026: "setting page me erp setting k naam se paramters
+// ... with restart button ... cancel and restart button"): this machine's ERP
+// connection - IP, port, database, login, how often it reads. Cancel puts back
+// what is saved; Save & Restart writes them and reconnects to ERP at once.
+function ErpSettingsBox() {
+  const [data, setData] = useState(null);
+  const [form, setForm] = useState({});
+  const [busy, setBusy] = useState(false);
+  const [result, setResult] = useState(null);
+  const load = () => api.get("/erp/settings").then((r) => {
+    const d = r.data.data;
+    setData(d);
+    setForm(Object.fromEntries(d.fields.map((f) => [f.key, f.kind === "secret" ? "" : String(f.value ?? "")])));
+  }).catch(() => setData(false));
+  useEffect(() => { load(); }, []);
+  if (data === null) return <p className="text-sm text-slate-500">Loading…</p>;
+  if (data === false) return <p className="text-sm text-rose-600">Could not load the ERP settings.</p>;
+  const original = Object.fromEntries(data.fields.map((f) => [f.key, f.kind === "secret" ? "" : String(f.value ?? "")]));
+  const dirty = Object.keys(form).some((k) => form[k] !== original[k]);
+  const cancel = () => { setForm(original); setResult(null); };
+  const showResult = (r) => {
+    setResult(r);
+    if (r?.ok) toast.success(`Connected to ERP (${r.database || "database"}) — reading now`);
+    else toast.error(r?.error || "ERP not reachable");
+  };
+  const saveRestart = async () => {
+    setBusy(true);
+    try {
+      const values = Object.fromEntries(Object.entries(form).filter(([k, v]) => v !== original[k]));
+      const res = (await api.put("/erp/settings", { values, restart: true })).data;
+      toast.success(res.message);
+      const d = res.data.settings;
+      setData(d);
+      setForm(Object.fromEntries(d.fields.map((f) => [f.key, f.kind === "secret" ? "" : String(f.value ?? "")])));
+      showResult(res.data.restart);
+    } catch (e) {
+      toast.error(e?.response?.data?.message || "Could not save");
+    } finally {
+      setBusy(false);
+    }
+  };
+  const restartOnly = async () => {
+    setBusy(true);
+    try { showResult((await api.post("/erp/settings/restart")).data.data); }
+    catch (e) { toast.error(e?.response?.data?.message || "Could not restart"); }
+    finally { setBusy(false); }
+  };
+  return (
+    <div className="space-y-4">
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+        {data.fields.map((f) => (
+          <label key={f.key} className="text-[12px] font-semibold text-slate-600 dark:text-slate-300">
+            {f.label}
+            <input
+              type={f.kind === "secret" ? "password" : f.kind === "int" ? "number" : "text"}
+              min={f.min ?? undefined} max={f.max ?? undefined} autoComplete="off"
+              placeholder={f.kind === "secret" ? (f.set ? "•••••• (saved — type to change)" : "not set") : ""}
+              className={`input-field mt-1 w-full font-mono text-[13px] ${form[f.key] !== original[f.key] ? "ring-2 ring-amber-400" : ""}`}
+              value={form[f.key] ?? ""} onChange={(e) => setForm((p) => ({ ...p, [f.key]: e.target.value }))} />
+            <span className="mt-0.5 block text-[10.5px] font-normal text-slate-400">{f.key}</span>
+          </label>
+        ))}
+      </div>
+      <div className="flex flex-wrap items-center gap-2">
+        <button type="button" className="btn-primary" disabled={busy || !dirty} onClick={saveRestart}>
+          {busy ? "Working…" : "Save & Restart"}
+        </button>
+        <button type="button" className="btn-secondary" disabled={busy || !dirty} onClick={cancel}>Cancel</button>
+        <button type="button" className="btn-secondary" disabled={busy || dirty} onClick={restartOnly}
+          title={dirty ? "Save or cancel the changes first" : "Reconnect to ERP with the saved settings and read now"}>
+          Restart ERP connection
+        </button>
+        {result && (
+          <span className={`badge ${result.ok ? "bg-emerald-100 text-emerald-800 dark:bg-emerald-500/15 dark:text-emerald-200" : "bg-rose-100 text-rose-700 dark:bg-rose-500/15 dark:text-rose-200"}`}>
+            {result.ok ? `Connected · ${result.database}` : `Not connected · ${result.error}`}
+          </span>
+        )}
+      </div>
+      <p className="text-[12px] text-slate-500">
+        Saved in this machine&apos;s backend {data.env_file} (the old file is kept as a copy). Restart reconnects to ERP only —
+        the app keeps running and nobody is signed out.
+      </p>
     </div>
   );
 }
@@ -620,6 +707,15 @@ export default function Settings() {
           hint="Download the helper for a PC with a label printer, and see if it runs on this PC" />
         <LabelHelperBox />
       </div>
+
+      {/* 3b2b — ERP connection settings (admin) */}
+      {user?.is_admin && (
+        <div className="card">
+          <SectionHead icon={ErpIcon} title="ERP Settings"
+            hint="ERP server IP, port, database and login, and how often the app reads ERP" />
+          <ErpSettingsBox />
+        </div>
+      )}
 
       {/* 3b3 — the Part Search kiosk link, no login */}
       <div className="card">
