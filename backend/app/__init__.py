@@ -1111,7 +1111,9 @@ def _clear_plain_passwords():
     store: "password saaf text me h isko sahi kar de"). Only the hash is kept
     now; logins are unaffected. Portable, idempotent, at every start."""
     from sqlalchemy import text
-    n = db.session.execute(text("UPDATE users SET password_plain = NULL WHERE password_plain IS NOT NULL")).rowcount
+    # A sealed copy ("enc1:...", 30 Nov 2026) stays; only plain text is wiped.
+    n = db.session.execute(text("UPDATE users SET password_plain = NULL "
+                                "WHERE password_plain IS NOT NULL AND password_plain NOT LIKE 'enc1:%'")).rowcount
     db.session.commit()
     if n:
         logging.getLogger("dxstore").info("cleared %d readable password copies", n)

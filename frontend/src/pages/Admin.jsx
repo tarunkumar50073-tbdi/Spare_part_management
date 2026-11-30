@@ -107,6 +107,19 @@ export default function Admin() {
   const [form, setForm] = useState(null);        // the user being created/edited, or null
   const [saving, setSaving] = useState(false);
   const [resetFor, setResetFor] = useState(null); // { id, username } or null
+  // The admin's 👁 (30 Nov 2026): one user's password on request, hidden again on a
+  // second press or after 30 seconds.
+  const [shownPw, setShownPw] = useState({});
+  const showPassword = async (u) => {
+    if (shownPw[u.id]) { setShownPw((p) => { const n = { ...p }; delete n[u.id]; return n; }); return; }
+    try {
+      const d = (await adminService.viewPassword(u.id)).data.data;
+      setShownPw((p) => ({ ...p, [u.id]: d }));
+      setTimeout(() => setShownPw((p) => { const n = { ...p }; delete n[u.id]; return n; }), 30000);
+    } catch (e) {
+      toast.error(e?.response?.data?.message || "Could not show the password");
+    }
+  };
   const [resetPw, setResetPw] = useState("");
 
   const reload = () => {
@@ -288,6 +301,14 @@ export default function Admin() {
                     <div className="flex items-center justify-end gap-1.5">
                       <button onClick={() => editUser(u)} title="Edit"
                         className="h-8 w-8 flex items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100 dark:hover:bg-navy-800 hover:text-toyotared"><Pencil size={15} /></button>
+                      <button onClick={() => showPassword(u)} title={shownPw[u.id] ? "Hide password" : "Show password"}
+                        className="h-8 w-8 flex items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100 dark:hover:bg-navy-800 hover:text-toyotared"><Eye size={15} /></button>
+                      {shownPw[u.id] && (
+                        <span className={`max-w-[18rem] truncate rounded-md px-2 py-1 text-xs ${shownPw[u.id].password ? "bg-amber-50 font-mono font-bold text-amber-900 dark:bg-amber-500/15 dark:text-amber-200" : "text-slate-500"}`}
+                          title={shownPw[u.id].password || shownPw[u.id].reason}>
+                          {shownPw[u.id].password || "not stored — reset it to set one"}
+                        </span>
+                      )}
                       <button onClick={() => { setResetFor({ id: u.id, username: u.username }); setResetPw(""); }} title="Reset password"
                         className="h-8 w-8 flex items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100 dark:hover:bg-navy-800 hover:text-toyotared"><KeyRound size={15} /></button>
                       {u.id !== user.id && (

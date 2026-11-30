@@ -200,7 +200,16 @@ class User(BaseModel):
     # Only the hash is kept (see password_plain above).
     def set_password(self, raw_password):
         self.password_hash = generate_password_hash(raw_password)
-        self.password_plain = None
+        # A locked copy for the admin's 👁 (30 Nov 2026: "admin dekh sake uska
+        # password") - sealed with the app's key, never plain text; only the
+        # admin password-view route opens it. Without an app context (scripts)
+        # no copy is kept.
+        try:
+            from flask import current_app
+            from app.utils.secretbox import seal
+            self.password_plain = seal(raw_password, current_app.config["SECRET_KEY"])
+        except Exception:
+            self.password_plain = None
 
     def check_password(self, raw_password):
         return check_password_hash(self.password_hash, raw_password or "")

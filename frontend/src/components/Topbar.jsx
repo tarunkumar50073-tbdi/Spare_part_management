@@ -3,6 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { Info, Search, Siren, TriangleAlert } from "lucide-react";
 import Badge from "./Badge.jsx";
+import ChangePasswordDialog from "./ChangePasswordDialog.jsx";
 import IconTile, { tileStyle } from "./IconTile.jsx";
 import { liveStockService } from "../services/liveStockService.js";
 import {
@@ -209,6 +210,7 @@ export default function Topbar({ title, showSearch = true }) {
   // rather than searching every store at once.
   const { activeCode, activeStore } = useStores();
   const { user, logout } = useAuth();
+  const [pwOpen, setPwOpen] = useState(false);
   const { dark, toggleDark } = useTheme();
   // This PC's screen size (lib/displayScale.js): Auto fits the screen.
   const [sizeOpen, setSizeOpen] = useState(false);
@@ -625,6 +627,14 @@ export default function Topbar({ title, showSearch = true }) {
               <IconTile emoji="⚙️" color="#94a3b8" size={TILE} light={!dark} className={tileHover} lit={location.pathname.startsWith("/settings")} />
             </Link>
           )}
+
+          {/* Change my own password (30 Nov 2026). */}
+          {user && (
+            <button onClick={() => setPwOpen(true)} title="Change my password" aria-label="Change my password" className={tileBtn}>
+              <IconTile emoji="🔑" color="#f59e0b" size={TILE} light={!dark} className={tileHover} />
+            </button>
+          )}
+          <ChangePasswordDialog open={pwOpen} onClose={() => setPwOpen(false)} />
 
           {/* Sign out — the session control. */}
           <button

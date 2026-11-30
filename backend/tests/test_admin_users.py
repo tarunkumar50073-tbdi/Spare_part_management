@@ -38,7 +38,8 @@ def test_reset_password_keeps_no_readable_copy():
     svc.reset_password(u["id"], "new12345")
     user = User.query.get(u["id"])
     assert user.check_password("new12345")
-    assert user.password_plain is None                        # only the hash
+    # Never plain text: only a sealed copy for the admin's 👁 (30 Nov 2026).
+    assert user.password_plain.startswith("enc1:") and "new12345" not in user.password_plain
 
 
 def test_duplicate_username_and_short_password_rejected():

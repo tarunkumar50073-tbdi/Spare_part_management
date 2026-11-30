@@ -146,6 +146,20 @@ class AdminService:
                        remarks=f"Updated '{user.username}': {', '.join(changes) or 'no change'} by {_actor()}"[:255])
         return user.to_admin_dict()
 
+    def view_password(self, user_id):
+        from flask import current_app
+        from app.utils.secretbox import is_sealed, open_box
+        user = self._get(user_id)
+        text = open_box(user.password_plain, current_app.config["SECRET_KEY"])
+        self.audit.log(action="PASSWORD_VIEWED", entity_type="user", entity_id=user.id,
+                       user="STORE", remarks=f"Password of '{user.username}' viewed by {_actor()}"[:255])
+        db.session.commit()
+        if text is not None:
+            return {"username": user.username, "password": text}
+        why = ("set on another machine (other app key) - reset it here to see it" if is_sealed(user.password_plain)
+               else "set before passwords could be viewed - reset or change it once to see it")
+        return {"username": user.username, "password": None, "reason": why}
+
     def reset_password(self, user_id, new_password):
         self._check_password(new_password)
         user = self._get(user_id)

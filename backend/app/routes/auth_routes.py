@@ -46,6 +46,35 @@ def login():
     return success_response(user.to_public_dict(), "Signed in")
 
 
+@bp.route("/change-password", methods=["POST"])
+def change_password():
+    """A signed-in user changes their own password (30 Nov 2026): the current
+    password is required. Their other sign-ins end (the session mark follows the
+    new password); this one stays signed in."""
+    from app.services.admin_service import AdminService
+    from app.extensions import db
+    user = service.get_user(session.get(SESSION_USER_KEY))
+    if user is None:
+        return error_response("Sign in first", 401)
+    data = request.get_json(force=True) or {}
+    old, new = data.get("old_password") or "", data.get("new_password") or ""
+    if not user.check_password(old):
+        return error_response("The current password is wrong", 400)
+    if old == new:
+        return error_response("The new password must be different", 400)
+    AdminService._check_password(new)
+    user.set_password(new)
+    db.session.commit()
+    session[SESSION_SIG_KEY] = AuthService.session_sig(user)
+    try:
+        AdminService().audit.log(action="PASSWORD_CHANGED", entity_type="user", entity_id=user.id,
+                                 user="STORE", remarks=f"'{user.username}' changed their own password"[:255])
+        db.session.commit()
+    except Exception:
+        db.session.rollback()
+    return success_response(None, "Password changed")
+
+
 @bp.route("/captcha", methods=["GET"])
 def new_captcha():
     """A new Security Check code for this browser, as a picture (SVG). Only an

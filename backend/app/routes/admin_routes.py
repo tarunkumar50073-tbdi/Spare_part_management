@@ -67,6 +67,16 @@ def reset_password(user_id):
     return success_response(service.reset_password(user_id, data.get("password")), "Password reset")
 
 
+@bp.route("/users/<int:user_id>/password", methods=["GET"])
+@admin_required
+@signed_in_required
+def view_password(user_id):
+    """The user's password for the admin's 👁 (30 Nov 2026), from its sealed
+    copy; every look is written to the audit log. A password set before 30 Nov
+    2026 (or on a machine with another SECRET_KEY) has no copy to open."""
+    return success_response(service.view_password(user_id))
+
+
 @bp.route("/users/<int:user_id>", methods=["DELETE"])
 @admin_required
 def delete_user(user_id):
