@@ -1,0 +1,20 @@
+# systemd unit for the DX Store Wi-Fi door (port 5770).
+# Copy to /etc/systemd/system/dx-wifi-door.service, set User and the two
+# paths to this server's DX_Store checkout, then:
+#   sudo systemctl daemon-reload && sudo systemctl enable --now dx-wifi-door
+[Unit]
+Description=DX Store on the Wi-Fi - port 5770 door to the running app
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=CHANGE_ME_same_user_as_the_DX_Store_backend
+WorkingDirectory=/CHANGE_ME/path/to/DX_Store
+ExecStart=/usr/bin/python3 /CHANGE_ME/path/to/DX_Store/tools/wifi-door/wifi_door.py
+Environment=WIFI_DOOR_PORT=5770
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target
