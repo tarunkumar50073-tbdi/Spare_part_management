@@ -133,7 +133,7 @@ def test_document_blocks_for_a_section(seeded):
     empty = SpareDashboardService().overview(STORE, section_id=sec.id)
     rp = empty["receiving_pending"]
     assert {k: rp[k] for k in rp if k != "erp"} == {
-        "quality_pending": 0, "quality_pending_lines": 0, "check": 0, "to_add": 0, "total": 0, "awaiting_grn": None,
+        "quality_pending": 0, "quality_pending_lines": 0, "check": 0, "to_add": 0, "total": 0, "awaiting_grn": 0,
         "qty": {"quality_pending": 0.0, "to_add": 0.0, "total": 0.0},
         "oldest_grn_date": None, "oldest_check_grn_date": None}
     assert set(rp["erp"]) == {"synced_at", "newest_grn_date"}
@@ -180,7 +180,7 @@ def test_document_blocks_for_a_section(seeded):
 
     ov = SpareDashboardService().overview(STORE, section_id=sec.id)
     rp = ov["receiving_pending"]
-    assert (rp["awaiting_grn"], rp["quality_pending"], rp["check"], rp["total"]) == (None, 2, 0, 2)
+    assert (rp["awaiting_grn"], rp["quality_pending"], rp["check"], rp["total"]) == (0, 2, 0, 2)
     assert rp["qty"] == {"quality_pending": 3.0, "to_add": 0.0, "total": 3.0}
     assert rp["oldest_grn_date"] == (today - timedelta(days=4)).isoformat()
     assert ov["returns_pending"]["inspection"] == 1 and ov["returns_pending"]["hold"] == 1

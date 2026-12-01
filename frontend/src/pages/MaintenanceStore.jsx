@@ -968,6 +968,7 @@ function SpareDashboard({ stats, onPartClick, onStockClick, overview = null,
       const count = receiving.total ?? receiving.quality_pending ?? it.count;
       const fresh = receiving.erp ? erpFreshness(receiving.erp) : null;
       const extra = [
+        receiving.awaiting_grn ? `${num(receiving.awaiting_grn)} at gate, GRN pending` : null,
         receiving.check ? `${num(receiving.check)} to check with ERP` : null,
         receiving.to_add ? `${num(receiving.to_add)} accepted, to be added` : null,
       ].filter(Boolean).join(" · ");
@@ -1417,8 +1418,10 @@ function SpareDashboard({ stats, onPartClick, onStockClick, overview = null,
               Room quality clearance in ERP. Store-level figure; full detail is on
               Receiving & GRN (and listed in the Action Tracker below). */}
           <KpiCard featured tone="violet" label="GRN / Quality Pending" icon={ShieldCheck} loading={loading}
-            value={receiving?.quality_pending ?? receiving?.total ?? 0}
-            hint="Awaiting ERP quality clearance"
+            value={receiving?.total ?? receiving?.quality_pending ?? 0}
+            hint={receiving?.awaiting_grn != null
+              ? `${num(receiving.awaiting_grn)} GRN pending · ${num(receiving.quality_pending ?? 0)} QC pending`
+              : "Awaiting ERP quality clearance"}
             onClick={can(user, "receiving") ? () => navigate("/receiving") : undefined} />
           <KpiCard featured tone="amber" label="Pending Returns" icon={Repeat2}
             value={returnsTotal} loading={loading} hint="Sent back, not yet verified"

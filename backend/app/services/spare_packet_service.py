@@ -449,6 +449,21 @@ class SparePacketService:
         return {"grn_no": g.grn_no, "grn_date": _iso(g.grn_date),
                 "accept_qty": _n(g.accept_qty) if g.accept_qty is not None else None}
 
+    def grn_pending_receipts(self, store_code, part_ids=None):
+        """Gate receipts ERP has made no GRN for yet (1 Dec 2026: "jo card h
+        grn / qc pending wo 0 dikha rha h") - arrived, not in the part's stock
+        count, and no GRN of the part on / after the gate day in the register.
+        Newest first."""
+        from app.utils.erp_unit import is_plant_doc
+        q = SpareBatch.query.filter(SpareBatch.store_code == store_code, SpareBatch.source == "GATE",
+                                    SpareBatch.grn_no.is_(None))
+        if part_ids is not None:
+            q = q.filter(SpareBatch.part_id.in_(list(part_ids) or [0]))
+        rows = [r for r in q.order_by(SpareBatch.received_on.desc(), SpareBatch.id.desc()).all()
+                if is_plant_doc(r.gate_entry_no)]
+        in_count = self._gate_in_count(store_code, rows)
+        return [r for r in rows if r.id not in in_count and self._erp_grn_after_gate(r) is None]
+
     def _cap(self, receipt):
         """The most a receipt's packets may hold: what came in — for a gate
         receipt ERP has accepted, what ERP accepted."""

@@ -222,3 +222,20 @@ def test_gate_receipt_says_grn_pending_until_erp_makes_the_grn():
     d = svc.receipt_dict(r)
     assert d["qc"] == "QC_PENDING" and d["erp_grn"]["grn_no"] == f"IN-Q-{p.part_no}"
     assert d["erp_grn"]["accept_qty"] is None
+
+
+def test_dashboard_counts_gate_entries_waiting_for_a_grn():
+    """1 Dec 2026: the GRN / Quality Pending tile counts gate entries ERP has
+    made no GRN for yet (awaiting_grn), and drops one once its GRN is in."""
+    from app.services.spare_dashboard_service import SpareDashboardService
+    p = _part()
+    no = _gate(p, 4, no=f"GE-AW-{p.part_no}")
+    _receipt(p)
+    ids = {r.gate_entry_no for r in svc.grn_pending_receipts(STORE)}
+    assert no in ids
+    rp = SpareDashboardService().overview(STORE)["receiving_pending"]
+    assert rp["awaiting_grn"] >= 1 and rp["total"] >= rp["quality_pending"] + 1
+    db.session.add(ReceivingRegister(store_code="CHILD_PART", grn_no=f"IN-AW-{p.part_no}", grn_date=TODAY,
+                                     item_cd=p.part_no, receipt_qty=4))
+    db.session.commit()
+    assert no not in {r.gate_entry_no for r in svc.grn_pending_receipts(STORE)}

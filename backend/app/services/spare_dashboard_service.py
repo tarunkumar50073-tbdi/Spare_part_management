@@ -477,13 +477,22 @@ class SpareDashboardService:
         def grns(rows):
             return len({ln.get("grn_no") or f"{ln.get('grn_date')}|{ln.get('part_id')}" for ln in rows})
 
+        # Arrived at the gate, no GRN in ERP yet (1 Dec 2026: the tile said 0
+        # while Packets listed these) - gate entries, counted once each.
+        try:
+            from app.services.spare_packet_service import SparePacketService
+            gate = SparePacketService().grn_pending_receipts(
+                store_code, in_section if scope is not None else None)
+            awaiting = len({(r.gate_entry_no or "").strip().upper() for r in gate})
+        except Exception:                  # never break the dashboard over this count
+            awaiting = None
         return {
             "quality_pending": grns(qc),
             "quality_pending_lines": len(qc),
             "check": grns(check),
             "to_add": grns(to_add),
-            "total": grns(qc),
-            "awaiting_grn": None,
+            "total": grns(qc) + (awaiting or 0),
+            "awaiting_grn": awaiting,
             "qty": {"quality_pending": _q(sum(ln["receipt_qty"] or 0 for ln in qc)),
                     "to_add": _q(sum(ln["to_post"] or 0 for ln in to_add)),
                     "total": _q(sum(ln["receipt_qty"] or 0 for ln in qc))},
