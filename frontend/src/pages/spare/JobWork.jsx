@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useState } from "react";
 import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
 import toast from "react-hot-toast";
 import {
-  AlertTriangle, Building2, ChevronRight, FileClock, Hammer, Hourglass, Link2, PackageOpen, Search, Unlink,
+  AlertTriangle, Building2, ChevronRight, FileClock, Hammer, Hourglass, Link2, Lock, PackageOpen, Search, Unlink,
 } from "lucide-react";
 import Modal from "../../components/Modal.jsx";
 import ErrorState from "../../components/ErrorState.jsx";
@@ -284,8 +284,15 @@ const RGP_STATE = {
   OPEN: { label: "Pending", cls: "badge-danger" },
   PART_BACK: { label: "Part back", cls: "badge-warning" },
   CLOSED: { label: "Closed", cls: "badge-success" },
+  // 1 Dec 2026: HOLD in ERP = never left by the gate; the issue slip already took it out of stock.
+  NOT_OUT: { label: "Not gone out (HOLD)", cls: "badge-warning", title: "HOLD in ERP: the material has not left by the gate. The issue slip already took it out of store stock, so it is still in the plant." },
 };
-const RGP_FILTERS = [{ key: "", label: "All" }, { key: "open", label: "Pending" }, { key: "closed", label: "Closed" }];
+const RGP_FILTERS = [{ key: "", label: "All" }, { key: "open", label: "Pending" }, { key: "hold", label: "Not gone out" }, { key: "closed", label: "Closed" }];
+const RGP_FILTER_TEST = {
+  open: (r) => r.state === "OPEN" || r.state === "PART_BACK",
+  hold: (r) => r.state === "NOT_OUT",
+  closed: (r) => r.state === "CLOSED",
+};
 const daysTone = (d) => (d > 30 ? "text-rose-600 dark:text-rose-400" : d > 15 ? "text-amber-600 dark:text-amber-400" : "text-slate-700 dark:text-slate-200");
 
 // The Reports page's card look (12 Nov 2026: "rgp wale me bhi card design is
@@ -331,7 +338,7 @@ function RgpRow({ r }) {
               ? <span className="text-[11.5px] text-slate-400" title={`Last part back on ${fmtDate(r.last_return)}`}>back in {num(r.days_taken)} days</span>
               : "—"}
         </td>
-        <td className="px-3 py-2.5"><span className={`badge ${st.cls}`}>{st.label}</span></td>
+        <td className="px-3 py-2.5"><span className={`badge whitespace-nowrap ${st.cls}`} title={st.title}>{st.label}</span></td>
       </tr>
       {open && (
         <tr className="bg-slate-50/60 dark:bg-navy-950/30">
@@ -377,17 +384,20 @@ function RgpStatus() {
   });
   const d = list.data;
   const rows = useMemo(() => (d?.rows || []).filter((r) => (!party || r.party_cd === party)
-    && (!state || (state === "closed" ? r.state === "CLOSED" : r.state !== "CLOSED"))
+    && (!state || RGP_FILTER_TEST[state](r))
     && (!q || [r.challan_no, r.party_name, r.party_cd, ...r.issue_slips, ...r.lines.map((l) => `${l.part_no} ${l.part_name}`)]
       .join(" ").toUpperCase().includes(q))), [d, party, state, q]);
   const t = d?.totals;
   if (list.isError) return <ErrorState title="RGP status did not load" message={errText(list.error)} onRetry={() => list.refetch()} />;
   return (
     <div className="space-y-3">
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
         <Tile icon={FileClock} label="Pending RGPs" value={t ? num(t.open) : "…"} hint={t ? `of ${num(t.rgps)} RGPs made from an issue slip` : ""} tone={t?.open ? "text-rose-600 dark:text-rose-400" : ""} />
         <Tile icon={PackageOpen} label="Pending qty" value={t ? num(t.pending_qty) : "…"} hint="Sent and not back yet" />
         <Tile icon={Hourglass} label="Oldest pending" value={t ? (t.oldest_days != null ? `${num(t.oldest_days)} days` : "—") : "…"} hint="Since the challan date" tone={t?.oldest_days > 30 ? "text-rose-600 dark:text-rose-400" : ""} />
+        <Tile icon={Lock} label="Not gone out" value={t ? num(t.not_out ?? 0) : "…"}
+          hint={t ? `HOLD in ERP · ${num(t.not_out_qty ?? 0)} qty out of stock, still in the plant` : ""}
+          tone={t?.not_out ? "text-amber-600 dark:text-amber-400" : ""} />
         <Tile icon={Building2} label="Parties" value={d ? num(d.parties.length) : "…"} hint="With an RGP of a spare part" />
       </div>
       <p className="flex items-start gap-2 rounded-lg bg-sky-50 px-3 py-2 text-[11.5px] leading-relaxed text-sky-800 dark:bg-sky-500/10 dark:text-sky-200">

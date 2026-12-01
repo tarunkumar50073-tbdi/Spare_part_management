@@ -652,7 +652,11 @@ class JobWorkService:
             item = l.item_cd.strip().upper()
             sent = float(l.qty or 0)
             need, got = sent, []
-            for g in left.get(((l.party_cd or "").strip(), item), []):
+            # HOLD in ERP = the material never left by the gate (1 Dec 2026: "hold
+            # matlab maal bahar nahi gaya"): nothing can have come back on it, so
+            # it takes no party GRN - those go to the challans that did go out.
+            held = (l.status or "").strip().upper() == "HOLD"
+            for g in ([] if held else left.get(((l.party_cd or "").strip(), item), [])):
                 if need <= 1e-9:
                     break
                 if g[2] <= 1e-9 or (l.challan_date and g[1] < l.challan_date):
@@ -664,7 +668,9 @@ class JobWorkService:
             back = round(sent - need, 2)
             rgp = rgps.setdefault(l.challan_no, {
                 "challan_no": l.challan_no, "challan_date": _iso(l.challan_date), "party_cd": l.party_cd,
-                "party_name": l.party_name, "issue_slips": [], "gate_status": l.status, "lines": []})
+                "party_name": l.party_name, "issue_slips": [], "gate_status": l.status, "lines": [],
+                "_held": True})
+            rgp["_held"] = rgp["_held"] and held
             slip = _ISSUE_SLIP_FULL.search((l.doc_no or "").upper())
             slip = slip.group(0) if slip else l.doc_no
             if slip and slip not in rgp["issue_slips"]:
@@ -678,7 +684,11 @@ class JobWorkService:
             pending = round(sent - back, 2)
             day = date.fromisoformat(rgp["challan_date"]) if rgp["challan_date"] else None
             last = max((g["grn_date"] for x in rgp["lines"] for g in x["grns"]), default=None)
-            state = "CLOSED" if pending <= 1e-9 else ("PART_BACK" if back > 0 else "OPEN")
+            # Every line HOLD and nothing back: the issue slip took it out of stock
+            # but it is still in the plant - not at the party.
+            not_out = rgp.pop("_held") and back <= 1e-9
+            state = ("CLOSED" if pending <= 1e-9 else "PART_BACK" if back > 0
+                     else "NOT_OUT" if not_out else "OPEN")
             rgp.update({"parts": len(rgp["lines"]), "qty": sent, "back": back, "pending": pending, "state": state,
                         "last_return": last,
                         "days_open": (today - day).days if (day and state != "CLOSED") else None,
@@ -695,15 +705,17 @@ class JobWorkService:
             p = parties.setdefault(r["party_cd"], {"party_cd": r["party_cd"], "party_name": r["party_name"],
                                                    "rgps": 0, "open": 0, "qty": 0.0, "back": 0.0, "pending": 0.0})
             p["rgps"] += 1
-            p["open"] += r["state"] != "CLOSED"
+            p["open"] += r["state"] in ("OPEN", "PART_BACK")
             p["qty"] = round(p["qty"] + r["qty"], 2)
             p["back"] = round(p["back"] + r["back"], 2)
             p["pending"] = round(p["pending"] + r["pending"], 2)
-        open_ = [r for r in out if r["state"] != "CLOSED"]
+        open_ = [r for r in out if r["state"] in ("OPEN", "PART_BACK")]
+        held = [r for r in out if r["state"] == "NOT_OUT"]
         return {"rows": out,
                 "parties": sorted(parties.values(), key=lambda p: (-p["open"], -p["rgps"], p["party_name"] or "")),
                 "totals": {"rgps": len(out), "open": len(open_), "pending_qty": round(sum(r["pending"] for r in open_), 2),
-                           "oldest_days": max((r["days_open"] for r in open_), default=None)},
+                           "oldest_days": max((r["days_open"] for r in open_), default=None),
+                           "not_out": len(held), "not_out_qty": round(sum(r["qty"] for r in held), 2)},
                 "grns_read_at": read_at, "today": today.isoformat(), "sync": self.status()}
 
     # ---- shapes ---------------------------------------------------------------------------------

@@ -69,7 +69,7 @@ SERVICES = [
                   "qr pdf", "label qr pdf", "qr wali pdf"]},
     {"key": "job_work", "title": "Job Work & RGP", "route": "/job-work",
      "category": "Inventory", "icon": "🛠️", "mod": "scan_part",
-     "keywords": ["job work", "jobwork", "rgp", "challan", "coating", "isuzu", "oerlikon", "returnable",
+     "keywords": ["rgp hold", "hold rgp", "maal bahar nahi gaya", "not gone out", "job work", "jobwork", "rgp", "challan", "coating", "isuzu", "oerlikon", "returnable",
                   "foc", "repair", "vendor", "rgp pending", "rgp status", "pending rgp", "rgp close",
                   "industrial tooling", "issue slip"]},
     {"key": "part_kiosk", "title": "Kiosk", "route": "/part-search",

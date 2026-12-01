@@ -152,3 +152,23 @@ def test_before_any_grn_read_is_kept_the_status_reads_erp_itself_and_saves_nothi
         raise RuntimeError("ERP not reachable")
     monkeypatch.setattr(JobWorkService, "_read_returns", staticmethod(down))
     assert _rgp(jobs.rgp_summary(today=TODAY), no)["state"] == "OPEN"       # the mirror alone, no error
+
+
+def test_a_hold_rgp_is_not_gone_out_and_takes_no_return():
+    """1 Dec 2026: HOLD in ERP = the material never left by the gate. It shows
+    as NOT_OUT (still in the plant, out of stock by the issue slip), is not
+    counted as pending at the party, and a party GRN goes to a challan that did
+    go out."""
+    p = _part()
+    party = f"VR-{_n['n']}"
+    held, out_ = f"FO001/{_n['n']}8/26-27", f"FO001/{_n['n']}9/26-27"
+    rows = [_line(p.part_no, held, date(2026, 9, 1), 2, party, status="HOLD"),
+            _line(p.part_no, out_, date(2026, 9, 2), 2, party, slip="26-27/001IS8023")]
+    jobs.sync(rows=rows, grns=[[party, p.part_no, "RGPT-SR7", "2026-09-10", "2"]])
+    out = jobs.rgp_summary(today=TODAY)
+    h, o = _rgp(out, held), _rgp(out, out_)
+    assert (h["state"], h["back"], h["pending"]) == ("NOT_OUT", 0, 2)
+    assert (o["state"], o["back"]) == ("CLOSED", 2)
+    assert out["totals"]["not_out"] >= 1 and out["totals"]["not_out_qty"] >= 2
+    party_row = next(x for x in out["parties"] if x["party_cd"] == party)
+    assert party_row["open"] == 0
