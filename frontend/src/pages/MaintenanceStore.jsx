@@ -516,7 +516,10 @@ const TODAY_IN_COLUMNS = [
   whenCol, partCol,
   { key: "qty_delta", label: "Added", sortable: true, align: "right",
     render: (r) => <span className="font-semibold text-emerald-600">+{num(r.qty_delta)} {r.uom || ""}</span> },
-  { key: "reference", label: "GRN / RGP no.", sortable: true, render: (r) => r.reference || "—" },
+  // Every receipt now comes in through an ERP GRN (RGP returns too, by the
+  // party's GRN), so the column is just the GRN no. (1 Dec 2026: "grn k baad
+  // oblig rgp kyu h").
+  { key: "reference", label: "GRN No.", sortable: true, render: (r) => r.reference || "—" },
   { key: "source", label: "From", sortable: true, render: (r) => r.source || "—" },
   { key: "supplier", label: "Supplier", sortable: true, render: (r) => r.supplier || "—" },
   { key: "balance_after", label: "In stock after", align: "right", render: (r) => num(r.balance_after) },
