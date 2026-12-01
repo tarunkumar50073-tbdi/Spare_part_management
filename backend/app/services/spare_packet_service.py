@@ -431,6 +431,24 @@ class SparePacketService:
                      func.upper(func.trim(L.reference)) == receipt.grn_no.strip().upper()).scalar())
         return float(v or 0)
 
+    @staticmethod
+    def _erp_grn_after_gate(receipt):
+        """The ERP GRN line that most likely covers a gate receipt not yet
+        accepted (1 Dec 2026: "receipt me qc pending in erp dikha rha h but
+        receiving me nhi") - the part's first GRN on or after the gate day, the
+        same part + date match Receiving uses (ERP does not link a gate entry to
+        its GRN). None: no GRN made yet, so it is "GRN pending in ERP", not QC."""
+        from app.models.receiving_register import ReceivingRegister as R
+        if not receipt.gate_entry_dt or not receipt.part:
+            return None
+        g = (R.query.filter(func.upper(func.trim(R.item_cd)) == receipt.part.part_no.strip().upper(),
+                            R.grn_date >= receipt.gate_entry_dt, R.grn_no.isnot(None))
+             .order_by(R.grn_date, R.id).first())
+        if g is None:
+            return None
+        return {"grn_no": g.grn_no, "grn_date": _iso(g.grn_date),
+                "accept_qty": _n(g.accept_qty) if g.accept_qty is not None else None}
+
     def _cap(self, receipt):
         """The most a receipt's packets may hold: what came in — for a gate
         receipt ERP has accepted, what ERP accepted."""
@@ -1770,6 +1788,8 @@ class SparePacketService:
             "qc": (None if r.source != "GATE" else "IN_COUNT" if counted_on
                    else "ACCEPTED" if r.grn_no else "QC_PENDING"),
             "counted_on": _iso(counted_on) if counted_on else None,
+            "erp_grn": (self._erp_grn_after_gate(r)
+                        if r.source == "GATE" and not r.grn_no and not counted_on else None),
             "accepted_qty": _n(accepted) if accepted is not None else None,
             "created_by": r.created_by, "created_at": _iso(r.created_at),
         }

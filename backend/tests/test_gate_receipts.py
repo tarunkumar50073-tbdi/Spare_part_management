@@ -203,3 +203,22 @@ def test_an_accepted_gate_receipt_taken_into_a_later_count_has_nothing_to_verify
     row = next(r for r in svc.receipts(STORE)["rows"] if r["gate_entry_no"] == gate)
     assert row["qc"] == "IN_COUNT" and row["counted_on"] == TODAY.isoformat()
     assert gate not in {r["gate_entry_no"] for r in svc.receipts(STORE, status="PENDING")["rows"]}
+
+
+def test_gate_receipt_says_grn_pending_until_erp_makes_the_grn():
+    """1 Dec 2026: a gate receipt with no GRN in ERP yet is "GRN pending" (no
+    erp_grn); once the part's GRN on / after the gate day is in the register
+    but not accepted, it carries that GRN no. ("QC pending")."""
+    p = _part()
+    _gate(p, 5)
+    r = _receipt(p)
+    d = svc.receipt_dict(r)
+    assert d["qc"] == "QC_PENDING" and d["erp_grn"] is None
+    db.session.add(ReceivingRegister(store_code="CHILD_PART", grn_no="IN-OLD", grn_date=TODAY - timedelta(days=30),
+                                     item_cd=p.part_no, receipt_qty=5))      # before the gate day: not it
+    db.session.add(ReceivingRegister(store_code="CHILD_PART", grn_no=f"IN-Q-{p.part_no}", grn_date=TODAY,
+                                     item_cd=p.part_no, receipt_qty=5, accept_qty=None))
+    db.session.commit()
+    d = svc.receipt_dict(r)
+    assert d["qc"] == "QC_PENDING" and d["erp_grn"]["grn_no"] == f"IN-Q-{p.part_no}"
+    assert d["erp_grn"]["accept_qty"] is None

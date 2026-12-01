@@ -237,9 +237,12 @@ function ReceiptsTab({ storeCode }) {
                   <td className="whitespace-nowrap px-3 py-2.5">{fmtDate(r.received_on)}</td>
                   <PartCell part={r.part} />
                   <td className="px-3 py-2.5">
-                    <div>{r.source === "OPENING" ? "Shelf stock" : <><span className="text-[11px] text-slate-400">GRN </span>{r.grn_no || "not yet"}</>}</div>
+                    <div>{r.source === "OPENING" ? "Shelf stock" : <><span className="text-[11px] text-slate-400">GRN </span>{r.grn_no || r.erp_grn?.grn_no || "not yet"}</>}</div>
                     {r.source !== "OPENING" && <div className="text-[12px]"><span className="text-[11px] text-slate-400">Gate entry </span>{r.gate_entry_no || "—"}</div>}
-                    {r.qc === "QC_PENDING" && <span className="badge mt-0.5 bg-amber-100 text-amber-800 dark:bg-amber-500/15 dark:text-amber-200" title="Labels can be made and printed now; they are issued once ERP accepts the GRN">QC pending in ERP</span>}
+                    {/* 1 Dec 2026: no GRN in ERP yet is "GRN pending" (Receiving → At gate, no GRN yet);
+                        a GRN made but not accepted is "QC pending" with its GRN no. */}
+                    {r.qc === "QC_PENDING" && !r.erp_grn && <span className="badge mt-0.5 bg-rose-100 text-rose-800 dark:bg-rose-500/15 dark:text-rose-200" title="Arrived at the gate; ERP has no GRN for it yet (Receiving → At gate, no GRN yet). Labels can be made and printed now; they are issued once ERP accepts the GRN">GRN pending in ERP</span>}
+                    {r.qc === "QC_PENDING" && r.erp_grn && <span className="badge mt-0.5 bg-amber-100 text-amber-800 dark:bg-amber-500/15 dark:text-amber-200" title="GRN made in ERP; quality has not accepted it yet. Labels are issued once ERP accepts the GRN">{r.erp_grn.accept_qty ? `Accepted in ERP · ${r.erp_grn.grn_no} · adds on next ERP read` : `QC pending in ERP · ${r.erp_grn.grn_no}`}</span>}
                     {r.qc === "ACCEPTED" && <span className="badge mt-0.5 bg-emerald-100 text-emerald-800 dark:bg-emerald-500/15 dark:text-emerald-300">Accepted {num(r.accepted_qty)} in ERP</span>}
                     {/* Came in before the part's stock count: already in that stock (5 Nov 2026). */}
                     {r.qc === "IN_COUNT" && <span className="badge mt-0.5 bg-slate-100 text-slate-600 dark:bg-slate-500/15 dark:text-slate-300" title="This material came in before the part's stock count and is already in that stock. To label it, use the Old stock tab.">In stock · counted {fmtDate(r.counted_on)}</span>}
