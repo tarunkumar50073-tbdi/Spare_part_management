@@ -301,13 +301,5 @@ thead th {
   background-color: var(--th-bg, #f8fafc);
 }
 .dark thead th { background-color: var(--th-bg-dark, #13213a); }
-/* A box that only scrolls sideways (overflow-x-auto) is still a scroll box to
-   the browser, so a heading inside it cannot stick to the page - it went off
-   the top with the rows (1 Dec 2026, Packets: "header na chupe ... dikhta nhi
-   column ka naam"). Such a box holding a table is capped at the screen's
-   height and scrolls its own rows, so the heading stays at its top. */
-.overflow-x-auto:has(thead) {
-  max-height: calc(100dvh - var(--topbar-h, 0px) - 1.5rem);
-  overflow-y: auto;
-}
-.overflow-x-auto:has(thead) thead th { top: 0; }
+/* Tables in a box that only scrolls sideways: utils/stickyHeads.js moves the
+   heading down while the page scrolls (1 Dec 2026) - one scrollbar, no cap. */

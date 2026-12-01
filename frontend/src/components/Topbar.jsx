@@ -353,7 +353,7 @@ export default function Topbar({ title, showSearch = true }) {
   }, []);
 
   return (
-    <header ref={barRef} className="bg-gradient-to-b from-white/95 to-white/85 dark:from-navy-900/95 dark:to-navy-900/75 backdrop-blur-sm border-b border-slate-200/80 dark:border-navy-800 shadow-[0_6px_18px_rgba(15,31,56,0.05)] dark:shadow-[0_6px_18px_rgba(0,0,0,0.35)] sticky top-0 z-20">
+    <header ref={barRef} data-dx-topbar className="bg-gradient-to-b from-white/95 to-white/85 dark:from-navy-900/95 dark:to-navy-900/75 backdrop-blur-sm border-b border-slate-200/80 dark:border-navy-800 shadow-[0_6px_18px_rgba(15,31,56,0.05)] dark:shadow-[0_6px_18px_rgba(0,0,0,0.35)] sticky top-0 z-20">
       {/* Left | centre | right, with equal side columns so the title sits dead
           centre whatever the two action groups' widths are. */}
       <div className="flex items-center gap-3 px-4 lg:px-6 py-2">
