@@ -15,7 +15,7 @@ SERVICES = [
     # --- Overview ---
     {"key": "spare_dashboard", "title": "Spare Parts Store", "route": "/store/MAINTENANCE",
      "category": "Overview", "icon": "🔧", "mod": "spare_store",
-     "keywords": ["dashboard", "overview", "spare", "store", "home", "kpi", "coverage", "summary"]},
+     "keywords": ["dashboard", "overview", "spare", "store", "home", "kpi", "coverage", "summary", "today issued", "aaj ka issue", "issue no today", "kis grn ka material"]},
     {"key": "live_dashboard", "title": "Live Dashboard", "route": "/live-dashboard",
      "category": "Overview", "icon": "🖥️", "mod": "live_dashboard",
      "keywords": ["live", "wallboard", "tv", "led", "alerts", "real time", "monitor", "critical department",

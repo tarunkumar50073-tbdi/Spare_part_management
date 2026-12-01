@@ -2255,6 +2255,7 @@ class SpareStockService:
             "machine": e.machine,
             "issued_to": e.issued_to,
             "issued_to_code": e.issued_to_code,
+            "issue_no": getattr(e, "issue_no", None),
             "created_by": e.created_by,
         }
 
@@ -2289,7 +2290,37 @@ class SpareStockService:
                 if e.txn_type == "ISSUE"
                 and _part_in_scope(e.part, section_id, section_ids)]
         rows.sort(key=lambda e: e.id, reverse=True)
-        return [self._activity_row(e) for e in rows]
+        stock_from = self._issued_from(rows)
+        out = []
+        for e in rows:
+            d = self._activity_row(e)
+            d["from_stock"] = stock_from.get(e.id) or "Loose - no label scanned"
+            out.append(d)
+        return out
+
+    @staticmethod
+    def _issued_from(rows):
+        """{issue ledger id: which stock it was} off the labels scanned at issue
+        (1 Dec 2026: "kis grn ka material h") - "GRN IN2627/001/1155 (24)",
+        or "Opening stock (24)" for labels made from stock already on the shelf.
+        An issue made by quantity without a label has no tie to a GRN."""
+        from sqlalchemy import func
+        from app.models.spare_packet import SpareBatch, SparePacket
+        ids = [e.id for e in rows]
+        if not ids:
+            return {}
+        q = (db.session.query(SparePacket.issue_ledger_id, SpareBatch.grn_no, SpareBatch.source,
+                              func.sum(SparePacket.qty))
+             .join(SpareBatch, SpareBatch.id == SparePacket.batch_id)
+             .filter(SparePacket.issue_ledger_id.in_(ids))
+             .group_by(SparePacket.issue_ledger_id, SpareBatch.grn_no, SpareBatch.source))
+        out = {}
+        for lid, grn, source, qty in sorted(q.all(), key=lambda r: (r[1] is None, r[1] or "")):
+            n = float(qty or 0)
+            n = int(n) if n == int(n) else n
+            name = f"GRN {grn}" if grn else ("Opening stock" if source == "OPENING" else "Receipt without GRN no.")
+            out.setdefault(lid, []).append(f"{name} ({n})")
+        return {k: ", ".join(v) for k, v in out.items()}
 
     # What a RECEIPT row's status says about where the stock-in came from.
     _STOCK_IN_SOURCE = {

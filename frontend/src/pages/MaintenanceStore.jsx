@@ -529,6 +529,11 @@ const TODAY_OUT_COLUMNS = [
   { key: "qty_delta", label: "Qty Issued", sortable: true, align: "right",
     render: (r) => <span className="font-semibold text-rose-600">{num(Math.abs(r.qty_delta))} {r.uom || ""}</span>,
     exportValue: (r) => Math.abs(r.qty_delta) },
+  // 1 Dec 2026: "issue slip number nhi aa rha and kis grn ka material h".
+  { key: "issue_no", label: "Issue No.", sortable: true, render: (r) => r.issue_no || "—" },
+  { key: "from_stock", label: "GRN No.", sortable: true,
+    render: (r) => <span className={r.from_stock?.startsWith("GRN") ? "font-semibold" : "text-slate-500"}>{r.from_stock || "—"}</span>,
+    exportValue: (r) => r.from_stock || "" },
   { key: "department", label: "Department", sortable: true, render: (r) => r.department || "—" },
   { key: "issued_to", label: "Issued to", sortable: true,
     render: (r) => (r.issued_to ? `${r.issued_to}${r.issued_to_code ? ` (${r.issued_to_code})` : ""}` : "—") },
