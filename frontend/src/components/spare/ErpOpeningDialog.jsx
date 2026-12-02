@@ -78,7 +78,7 @@ export default function ErpOpeningDialog({ open, onClose, storeCode, onDone }) {
           <p className="text-[12.5px] text-slate-600 dark:text-slate-300">
             Stock value {rupees(pv.value_before)} → <b>{rupees(pv.value_after)}</b> (rated parts).
             {pv.under_inspection_parts > 0 && <> {num(pv.under_inspection_parts)} part(s) have material under QC in ERP — not in stock, added when quality accepts it.</>}
-            {pv.blocked > 0 && <span className="font-semibold text-rose-600"> {num(pv.blocked)} part(s) have more QR-labelled packets on the shelf than ERP's figure — they stay as they are.</span>}
+            {pv.label_parts > 0 && <span className="font-semibold text-rose-600"> {num(pv.label_parts)} part(s) have more QR labels on the shelf than ERP's stock — their {num(pv.labels_cancel)} oldest label(s) will be cancelled (taken as issued), so labels match the stock.</span>}
           </p>
           {pv.rows.length > 0 && (
             <div className="max-h-[45vh] overflow-auto rounded-lg border border-slate-200 dark:border-navy-700">
@@ -93,7 +93,7 @@ export default function ErpOpeningDialog({ open, onClose, storeCode, onDone }) {
                 </thead>
                 <tbody className="divide-y divide-slate-100 dark:divide-navy-800">
                   {pv.rows.map((r) => (
-                    <tr key={r.part_id} className={r.blocked ? "bg-rose-50/60 dark:bg-rose-500/[0.06]" : ""}>
+                    <tr key={r.part_id} className={r.labels_cancel ? "bg-rose-50/60 dark:bg-rose-500/[0.06]" : ""}>
                       <td className="px-2 py-1 font-mono">{r.part_no}</td>
                       <td className="max-w-[220px] truncate px-2 py-1 text-slate-500" title={r.item_description}>{r.item_description}</td>
                       <td className="px-2 py-1 text-right tabular">{r.app_qty == null ? "not counted" : num(r.app_qty)}</td>
@@ -101,7 +101,7 @@ export default function ErpOpeningDialog({ open, onClose, storeCode, onDone }) {
                       <td className={`px-2 py-1 text-right tabular ${r.change < 0 ? "text-rose-600" : "text-emerald-700"}`}>{r.change > 0 ? "+" : ""}{num(r.change)}</td>
                       <td className="px-2 py-1 text-right tabular">{rupees(r.value_change)}</td>
                       <td className="px-2 py-1 text-[11px] text-slate-500">
-                        {r.blocked ? `${num(r.labelled)} in labels — stays` : !r.in_erp ? "not in ERP → 0" : r.under_insp ? `${num(r.under_insp)} in QC` : ""}
+                        {r.labels_cancel ? `${num(r.labels_cancel)} oldest label(s) (${num(r.labels_cancel_qty)}) cancelled` : !r.in_erp ? "not in ERP → 0" : r.under_insp ? `${num(r.under_insp)} in QC` : ""}
                       </td>
                     </tr>
                   ))}
@@ -125,10 +125,10 @@ export default function ErpOpeningDialog({ open, onClose, storeCode, onDone }) {
             Counted as of {fmtDate(done.count_as_of)} · ledger reference <span className="font-mono">{done.reference}</span>
             {done.qc_waiting_noted > 0 && <> · {num(done.qc_waiting_noted)} GRN line(s) in QC noted, added when accepted</>}
           </p>
-          {done.blocked?.length > 0 && (
+          {done.labels?.length > 0 && (
             <p className="text-[12.5px] text-rose-600">
-              Not changed (labels on the shelf): {done.blocked.slice(0, 8).map((b) => b.part_no).join(", ")}
-              {done.blocked.length > 8 ? ` and ${done.blocked.length - 8} more` : ""}
+              {num(done.labels_cancelled)} oldest label(s) cancelled to match ERP's stock: {done.labels.slice(0, 8).map((b) => b.part_no).join(", ")}
+              {done.labels.length > 8 ? ` and ${done.labels.length - 8} more` : ""}
             </p>
           )}
         </div>

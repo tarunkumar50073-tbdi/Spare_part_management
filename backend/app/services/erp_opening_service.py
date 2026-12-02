@@ -15,8 +15,10 @@ the store to that figure in one go - no Excel:
   only GRNs newer than it (as the 5 Nov opening upload did);
 * GRN lines ERP still holds under inspection are noted against this count, so
   they are added when quality accepts them (note_held, as the upload does);
-* a part whose QR-labelled packets on the shelf are more than ERP's figure is
-  not changed and is listed - stock may never go below its labels.
+* labels follow the stock (2 Dec 2026: "jo stock erp me wo hi update. lable
+  bhi stock k acording"): where the QR-labelled packets on the shelf are more
+  than ERP's figure, the oldest are cancelled first (FIFO - they are the ones
+  issued) until the labels left fit in ERP's stock.
 
 Preview first (nothing written), then apply. Nothing is sent to ERP.
 """
@@ -28,6 +30,7 @@ from app.extensions import db
 from app.models.base import utcnow
 from app.models.erp_stock import ERPStock
 from app.models.part import Part
+from app.models.spare_packet import SpareBatch, SparePacket
 from app.models.spare_stock import SpareStock
 from app.utils.exceptions import BadRequestError
 
@@ -38,6 +41,23 @@ MAX_AGE = timedelta(hours=6)
 def _aware(t):
     from datetime import timezone
     return t.replace(tzinfo=timezone.utc) if t is not None and t.tzinfo is None else t
+
+
+def _labels_to_cancel(part_id, qty):
+    """The part's AVAILABLE packets to cancel so the labels left fit in `qty`:
+    the oldest first (FIFO order - received day, receipt, label no.), as the
+    oldest are the ones that went out."""
+    packets = (SparePacket.query.join(SpareBatch, SpareBatch.id == SparePacket.batch_id)
+               .filter(SparePacket.part_id == part_id, SparePacket.status == "AVAILABLE")
+               .order_by(SpareBatch.received_on, SpareBatch.id, SparePacket.seq, SparePacket.id).all())
+    total = sum(float(x.qty) for x in packets)
+    out = []
+    for x in packets:
+        if total <= qty + 1e-9:
+            break
+        out.append(x)
+        total -= float(x.qty)
+    return out
 
 
 def _num(v):
@@ -102,6 +122,7 @@ class ErpOpeningService:
                 unchanged += 1
                 continue
             packed = SparePacketService.packed_available(p.id) if erp_qty < (app_qty or 0) else 0
+            cut = _labels_to_cancel(p.id, erp_qty) if packed and erp_qty < packed - 1e-9 else []
             rows.append({
                 "part_id": p.id, "part_no": p.part_no, "item_description": p.part_name, "uom": p.uom,
                 "app_qty": app_qty, "erp_qty": erp_qty, "in_erp": e is not None,
@@ -109,9 +130,10 @@ class ErpOpeningService:
                 "value_change": (round((erp_qty - (app_qty or 0)) * rate, 2) if rate is not None else None),
                 "under_insp": _num(e.under_insp) if e is not None and e.under_insp else None,
                 "labelled": packed or None,
-                "blocked": bool(packed and erp_qty < packed - 1e-9),
+                "labels_cancel": len(cut) or None,
+                "labels_cancel_qty": round(sum(float(x.qty) for x in cut), 2) or None,
             })
-        rows.sort(key=lambda r: (not r["blocked"], -abs(r["value_change"] or 0), -abs(r["change"]), r["part_no"] or ""))
+        rows.sort(key=lambda r: (not r["labels_cancel"], -abs(r["value_change"] or 0), -abs(r["change"]), r["part_no"] or ""))
         snap = ErpGrnPostingService.snapshot_day()
         old = self._old_rows
         return {
@@ -120,9 +142,10 @@ class ErpOpeningService:
             "erp_age_minutes": age_min, "erp_fresh": fresh, "max_age_hours": int(MAX_AGE.total_seconds() // 3600),
             "count_as_of": snap.isoformat() if snap else None,
             "parts": len(parts), "in_erp": in_erp, "not_in_erp": len(parts) - in_erp,
-            "will_change": sum(1 for r in rows if not r["blocked"]), "unchanged": unchanged,
-            "blocked": sum(1 for r in rows if r["blocked"]),
-            "to_zero": sum(1 for r in rows if not r["in_erp"] and not r["blocked"]),
+            "will_change": len(rows), "unchanged": unchanged,
+            "label_parts": sum(1 for r in rows if r["labels_cancel"]),
+            "labels_cancel": sum(r["labels_cancel"] or 0 for r in rows),
+            "to_zero": sum(1 for r in rows if not r["in_erp"]),
             "under_inspection_parts": under,
             "value_before": round(before_value, 2), "value_after": round(after_value, 2),
             "rows": rows,
@@ -151,20 +174,26 @@ class ErpOpeningService:
         svc = SpareStockService()
         tag = f"ERP-LIVE-{read_at:%Y%m%d%H%M}"
         note = f"Opening from ERP live stock (ERP figure of {snap:%d.%m.%Y})"
-        updated, same, blocked, counted = 0, 0, [], set()
+        updated, same, counted, labels = 0, 0, set(), []
         for p in parts:
             e = erp.get(p.id)
             qty = _num(e.qty_on_hand) if e is not None else 0.0
             s = stock.get(p.id)
             app_qty = _num(s.qty_on_hand) if s is not None and s.qty_on_hand is not None else None
-            try:
-                with db.session.begin_nested():
-                    _, delta = svc._write(p.id, qty, "OPENING", reference=tag, remarks=note, user=user,
-                                          counted=True, count_as_of=snap)
-            except BadRequestError as exc:          # labels on the shelf above ERP's figure
-                blocked.append({"part_id": p.id, "part_no": p.part_no, "app_qty": app_qty, "erp_qty": qty,
-                                "reason": str(exc)})
-                continue
+            # Labels first, so the stock may go down to ERP's figure.
+            if app_qty is not None and qty < app_qty:
+                cut = _labels_to_cancel(p.id, qty)
+                if cut:
+                    ids = [x.id for x in cut]
+                    SparePacket.query.filter(SparePacket.id.in_(ids), SparePacket.status == "AVAILABLE").update(
+                        {"status": "CANCELLED", "cancelled_at": utcnow(), "cancelled_by": (user or "STORE")[:60],
+                         "cancel_reason": f"Opening from ERP live stock: ERP stock {qty:g} - oldest labels "
+                                          f"taken as issued ({tag})"[:255]},
+                        synchronize_session=False)
+                    labels.append({"part_id": p.id, "part_no": p.part_no, "cancelled": len(ids),
+                                   "qty": round(sum(float(x.qty) for x in cut), 2)})
+            _, delta = svc._write(p.id, qty, "OPENING", reference=tag, remarks=note, user=user,
+                                  counted=True, count_as_of=snap)
             counted.add(p.id)
             if delta:
                 updated += 1
@@ -181,10 +210,11 @@ class ErpOpeningService:
             AuditLogService().log(
                 action="ERP_OPENING", entity_type="store", entity_id=None, user=user or "STORE",
                 remarks=(f"{store_code}: opening from ERP live stock ({snap:%d.%m.%Y}) - {updated} changed, "
-                         f"{same} same, {len(blocked)} not changed (labels)")[:255])
+                         f"{same} same, {sum(x['cancelled'] for x in labels)} labels cancelled")[:255])
             db.session.commit()
         except Exception:                           # noqa: BLE001
             db.session.rollback()
         return {"store_code": store_code, "reference": tag, "count_as_of": snap.isoformat(),
-                "updated": updated, "unchanged": same, "blocked": blocked, "qc_waiting_noted": qc_noted,
+                "updated": updated, "unchanged": same, "labels": labels,
+                "labels_cancelled": sum(x["cancelled"] for x in labels), "qc_waiting_noted": qc_noted,
                 "erp_read_at": read_at.isoformat()}

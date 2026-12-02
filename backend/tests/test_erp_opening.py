@@ -1,7 +1,8 @@
 """Opening stock from ERP's live stock, no Excel (2 Dec 2026: "tareeka 1 bana
 de, baaki ka 0 kar de"): every active part of the store is set to ERP's
 closing stock, 0 when ERP does not list it; labels on the shelf above ERP's
-figure keep a part as it is; an old ERP read is refused."""
+figure: the oldest are cancelled (labels follow the stock); an old ERP read
+is refused."""
 from datetime import timedelta
 
 import pytest
@@ -76,7 +77,7 @@ def test_preview_then_apply_sets_erp_figures_and_zero_for_unlisted(app):
         assert rows[d.part_no]["app_qty"] is None and rows[d.part_no]["under_insp"] == 2
         assert _qty(a) == 5                                     # preview wrote nothing
         out = ErpOpeningService().apply(STORE, user="tester")
-    assert out["updated"] == 3 and out["unchanged"] == 1 and out["blocked"] == []
+    assert out["updated"] == 3 and out["unchanged"] == 1 and out["labels"] == []
     assert (_qty(a), _qty(b), _qty(c), _qty(d)) == (12, 7, 0, 4)
     row = (SpareStockLedger.query.filter_by(part_id=a.id, txn_type="OPENING")
            .order_by(SpareStockLedger.id.desc()).first())
@@ -85,25 +86,32 @@ def test_preview_then_apply_sets_erp_figures_and_zero_for_unlisted(app):
     assert s.count_as_of is not None and s.count_as_of.isoformat() == out["count_as_of"]   # baseline moved too
 
 
-def test_labels_on_the_shelf_keep_a_part_and_an_old_read_is_refused(app):
+def test_labels_follow_erp_oldest_cancelled_and_an_old_read_is_refused(app):
     import datetime
     from app.models.spare_packet import SpareBatch, SparePacket
     p = _part(10)
-    _erp(p, 2)
-    b = SpareBatch(receipt_no=f"RCP-EO{p.id}", store_code=STORE, part_id=p.id, source="OPENING",
-                   received_on=datetime.date.today(), qty=5)
-    db.session.add(b)
+    _erp(p, 3)
+    old = SpareBatch(receipt_no=f"RCP-EO{p.id}a", store_code=STORE, part_id=p.id, source="OPENING",
+                     received_on=datetime.date(2026, 11, 1), qty=4)
+    new = SpareBatch(receipt_no=f"RCP-EO{p.id}b", store_code=STORE, part_id=p.id, source="OPENING",
+                     received_on=datetime.date(2026, 11, 20), qty=4)
+    db.session.add_all([old, new])
     db.session.flush()
-    db.session.add(SparePacket(code=f"EOK{p.id}", kind="PACKET", batch_id=b.id, part_id=p.id, seq=1, qty=5,
-                               status="AVAILABLE"))
+    pk = [SparePacket(code=f"EOK{p.id}{i}", kind="PACKET", batch_id=bt.id, part_id=p.id, seq=n, qty=2,
+                      status="AVAILABLE") for i, (bt, n) in enumerate([(old, 1), (old, 2), (new, 1), (new, 2)])]
+    db.session.add_all(pk)
     db.session.commit()
     with app.test_request_context():
         pv = ErpOpeningService().preview(STORE)
         row = next(r for r in pv["rows"] if r["part_no"] == p.part_no)
-        assert row["blocked"] and row["labelled"] == 5
+        assert row["labelled"] == 8 and row["labels_cancel"] == 3 and row["labels_cancel_qty"] == 6
         out = ErpOpeningService().apply(STORE, user="tester")
-    assert [x["part_no"] for x in out["blocked"]] == [p.part_no] and _qty(p) == 10
-    SparePacket.query.filter_by(batch_id=b.id).delete()
+    assert _qty(p) == 3 and out["labels_cancelled"] == 3
+    db.session.expire_all()
+    states = {x.code: x.status for x in SparePacket.query.filter_by(part_id=p.id)}
+    # the oldest three went; the newest one (2 pcs) fits in ERP's 3
+    assert [states[x.code] for x in pk] == ["CANCELLED", "CANCELLED", "CANCELLED", "AVAILABLE"]
+    SparePacket.query.filter(SparePacket.part_id == p.id).delete()
     db.session.commit()
     q = _part(1)
     ERPStock.query.filter(ERPStock.part_id.in_([x.id for x in Part.query.filter_by(store_code=STORE)])).delete(
