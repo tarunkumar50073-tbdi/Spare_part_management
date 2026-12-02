@@ -334,10 +334,15 @@ function ErpSettingsBox() {
       const values = Object.fromEntries(Object.entries(form).filter(([k, v]) => v !== original[k]));
       const res = (await api.put("/erp/settings", { values, restart: true })).data;
       toast.success(res.message);
-      const d = res.data.settings;
-      setData(d);
-      setForm(Object.fromEntries(d.fields.map((f) => [f.key, f.kind === "secret" ? "" : String(f.value ?? "")])));
-      showResult(res.data.restart);
+      const d = res.data?.settings;
+      // Saved even if the reply carries no settings (2 Dec 2026 audit): read them again.
+      if (d) {
+        setData(d);
+        setForm(Object.fromEntries(d.fields.map((f) => [f.key, f.kind === "secret" ? "" : String(f.value ?? "")])));
+      } else {
+        load();
+      }
+      if (res.data?.restart) showResult(res.data.restart);
     } catch (e) {
       toast.error(e?.response?.data?.message || "Could not save");
     } finally {
@@ -358,7 +363,10 @@ function ErpSettingsBox() {
             {f.label}
             <input
               type={f.kind === "secret" ? "password" : f.kind === "int" ? "number" : "text"}
-              min={f.min ?? undefined} max={f.max ?? undefined} autoComplete="off"
+              min={f.min ?? undefined} max={f.max ?? undefined}
+              // "new-password": Chrome never fills the DX Store login password
+              // into the ERP password box (2 Dec 2026 audit).
+              autoComplete={f.kind === "secret" ? "new-password" : "off"}
               placeholder={f.kind === "secret" ? (f.set ? "•••••• (saved — type to change)" : "not set") : ""}
               className={`input-field mt-1 w-full font-mono text-[13px] ${form[f.key] !== original[f.key] ? "ring-2 ring-amber-400" : ""}`}
               value={form[f.key] ?? ""} onChange={(e) => setForm((p) => ({ ...p, [f.key]: e.target.value }))} />

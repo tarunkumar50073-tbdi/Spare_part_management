@@ -49,6 +49,8 @@ function topLine(box) {
 
 // The same element in the real heading as `el` is in the copy.
 function twin(copyHead, realHead, el) {
+  // A click on the strip outside the heading row has no twin (2 Dec 2026 audit).
+  if (!copyHead || !el || !copyHead.contains(el)) return null;
   const path = [];
   for (let n = el; n && n !== copyHead; n = n.parentElement) {
     path.unshift(Array.prototype.indexOf.call(n.parentElement.children, n));
@@ -76,7 +78,7 @@ function make(real) {
     if (target && typeof target.click === "function") target.click();
   });
   document.body.appendChild(wrap);
-  return { wrap, table, html: null, widths: "" };
+  return { wrap, table, html: null, widths: "", pinned: [] };
 }
 
 function fill(f, real) {
@@ -105,19 +107,57 @@ function fill(f, real) {
     const w = `${th.offsetWidth}px`;
     Object.assign(c.style, { width: w, minWidth: w, maxWidth: w, boxSizing: "border-box", position: "static", transform: "" });
   });
+  // Tab never lands on the copy (it is aria-hidden); clicks are passed on.
+  copy.querySelectorAll("a, button, input, select, textarea, [tabindex]").forEach((n) => n.setAttribute("tabindex", "-1"));
+  // Columns pinned to the left in the real table (select box, Part No) stay
+  // pinned in the copy too (2 Dec 2026 audit) - see place().
+  f.pinned = [];
+  ths.forEach((th, i) => {
+    const cs2 = getComputedStyle(th);
+    if (cs2.position === "sticky" && cs2.left !== "auto" && copyThs[i]) {
+      Object.assign(copyThs[i].style, { position: "relative", zIndex: "1" });
+      f.pinned.push(copyThs[i]);
+    }
+  });
   f.table.appendChild(copy);
+}
+
+// Ticks are properties, not attributes: copied every pass so the copy's
+// select-all box shows what the real one shows (2 Dec 2026 audit).
+function syncInputs(f, real) {
+  const realIns = real.tHead.querySelectorAll("input");
+  if (!realIns.length) return;
+  const copyIns = f.table.querySelectorAll("input");
+  realIns.forEach((r, i) => {
+    const c = copyIns[i];
+    if (!c) return;
+    if (c.checked !== r.checked) c.checked = r.checked;
+    if (c.indeterminate !== r.indeterminate) c.indeterminate = r.indeterminate;
+  });
+}
+
+// The tables to watch, worked out again only when the page changes - not on
+// every scroll frame (2 Dec 2026 audit).
+let cands = null;
+function candidates() {
+  if (cands) return cands;
+  cands = [];
+  for (const real of document.querySelectorAll("table")) {
+    if (real.closest("[data-dx-float-head]") || real.closest('[role="dialog"]')) continue;
+    if (!real.tHead || !real.tHead.rows.length) continue;
+    const box = sideBox(real);
+    if (!box || scrollsY(box)) continue;             // CSS sticky handles these
+    cands.push([real, box]);
+  }
+  return cands;
 }
 
 function place() {
   queued = false;
   const seen = new Set();
-  for (const real of document.querySelectorAll("table")) {
-    if (real.closest("[data-dx-float-head]") || real.closest('[role="dialog"]')) continue;
+  for (const [real, box] of candidates()) {
     const head = real.tHead;
-    if (!head || !head.rows.length) continue;
-    const box = sideBox(real);
-    if (!box || scrollsY(box)) continue;             // CSS sticky handles these
-    if (!head.offsetHeight) continue;
+    if (!real.isConnected || !head || !head.offsetHeight) continue;
     const t = real.getBoundingClientRect();
     const h = head.getBoundingClientRect();
     const line = topLine(box);
@@ -135,6 +175,8 @@ function place() {
       width: `${box.clientWidth}px`, height: `${head.offsetHeight}px`,
     });
     f.table.style.transform = `translateX(${-box.scrollLeft}px)`;
+    for (const c of f.pinned) c.style.transform = `translateX(${box.scrollLeft}px)`;
+    syncInputs(f, real);
   }
   for (const [real, f] of floats) {
     if (!seen.has(real) || !real.isConnected) {
@@ -152,13 +194,18 @@ function queue() {
 export function installStickyHeads() {
   if (typeof window === "undefined" || window.__dxStickyHeads) return;
   window.__dxStickyHeads = true;
+  // A tick in a table changes no DOM node: catch it so the copy follows.
+  document.addEventListener("change", queue, { capture: true, passive: true });
   // Capture: a scroll of any box (page, main, a table's sideways box) reaches this.
   document.addEventListener("scroll", queue, { capture: true, passive: true });
-  window.addEventListener("resize", queue, { passive: true });
+  window.addEventListener("resize", () => { cands = null; queue(); }, { passive: true });
   if (typeof MutationObserver !== "undefined") {
     // Only page changes - never the copies' own updates (that would loop).
     new MutationObserver((list) => {
-      if (list.some((m) => !(m.target instanceof Element) || !m.target.closest("[data-dx-float-head]"))) queue();
+      if (list.some((m) => !(m.target instanceof Element) || !m.target.closest("[data-dx-float-head]"))) {
+        cands = null;
+        queue();
+      }
     }).observe(document.body, { childList: true, subtree: true });
   }
   queue();

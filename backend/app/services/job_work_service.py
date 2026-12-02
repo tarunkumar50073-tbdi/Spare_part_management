@@ -676,20 +676,27 @@ class JobWorkService:
             if slip and slip not in rgp["issue_slips"]:
                 rgp["issue_slips"].append(slip)
             rgp["lines"].append({"part_id": spare[item][0], "part_no": l.item_cd, "part_name": spare[item][1] or l.item_desc,
-                                 "uom": l.uom, "qty": sent, "back": back, "pending": round(need, 2), "grns": got})
+                                 "uom": l.uom, "qty": sent, "back": back, "pending": round(need, 2), "grns": got,
+                                 "held": held})
         out = []
         for rgp in rgps.values():
             sent = round(sum(x["qty"] for x in rgp["lines"]), 2)
             back = round(sum(x["back"] for x in rgp["lines"]), 2)
-            pending = round(sent - back, 2)
+            # A HOLD line never left by the gate: not pending at the party
+            # (2 Dec 2026 audit: a challan with HOLD and gone-out lines).
+            held_qty = round(sum(x["pending"] for x in rgp["lines"] if x["held"]), 2)
+            pending = round(sent - back - held_qty, 2)
             day = date.fromisoformat(rgp["challan_date"]) if rgp["challan_date"] else None
             last = max((g["grn_date"] for x in rgp["lines"] for g in x["grns"]), default=None)
             # Every line HOLD and nothing back: the issue slip took it out of stock
             # but it is still in the plant - not at the party.
             not_out = rgp.pop("_held") and back <= 1e-9
-            state = ("CLOSED" if pending <= 1e-9 else "PART_BACK" if back > 0
-                     else "NOT_OUT" if not_out else "OPEN")
+            if not_out:
+                pending, held_qty = round(sent, 2), round(sent, 2)
+            state = ("NOT_OUT" if not_out else "CLOSED" if pending <= 1e-9
+                     else "PART_BACK" if back > 0 else "OPEN")
             rgp.update({"parts": len(rgp["lines"]), "qty": sent, "back": back, "pending": pending, "state": state,
+                        "held_qty": held_qty,
                         "last_return": last,
                         "days_open": (today - day).days if (day and state != "CLOSED") else None,
                         "days_taken": ((date.fromisoformat(last) - day).days if (day and last and state == "CLOSED")
@@ -708,7 +715,8 @@ class JobWorkService:
             p["open"] += r["state"] in ("OPEN", "PART_BACK")
             p["qty"] = round(p["qty"] + r["qty"], 2)
             p["back"] = round(p["back"] + r["back"], 2)
-            p["pending"] = round(p["pending"] + r["pending"], 2)
+            if r["state"] != "NOT_OUT":
+                p["pending"] = round(p["pending"] + r["pending"], 2)
         open_ = [r for r in out if r["state"] in ("OPEN", "PART_BACK")]
         held = [r for r in out if r["state"] == "NOT_OUT"]
         return {"rows": out,

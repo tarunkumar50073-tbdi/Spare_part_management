@@ -41,7 +41,7 @@ def test_settings_save_rewrites_only_erp_lines_and_keeps_a_backup(app, env_file)
     assert r.status_code == 200, r.get_json()
     assert r.get_json()["data"]["saved"]["changed"] == ["ERP_DB_HOST", "ERP_DB_PORT"]
     text = env_file.read_text(encoding="utf-8")
-    assert "ERP_DB_HOST=192.168.29.15" in text and "ERP_DB_PORT=5433" in text
+    assert "ERP_DB_HOST='192.168.29.15'" in text and "ERP_DB_PORT=5433" in text
     assert "SECRET_KEY=keep-me" in text and "# note" in text and "ERP_DB_PASSWORD=old" in text
     assert any(p.name.startswith(".env.bak-") for p in env_file.parent.iterdir())
     assert app.config["ERP_DB_HOST"] == "192.168.29.15" and app.config["ERP_DB_PORT"] == 5433
@@ -74,3 +74,22 @@ def test_restart_reports_an_unreachable_erp_without_failing(app, env_file, monke
     r = client.post("/api/v1/erp/settings/restart")
     assert r.status_code == 200
     assert r.get_json()["data"]["ok"] is False and "No route to host" in r.get_json()["data"]["error"]
+
+
+def test_a_password_with_special_characters_reads_back_the_same(app, env_file):
+    """2 Dec 2026 audit: # $ quotes and spaces must survive the next start."""
+    from dotenv import dotenv_values
+    from app.services.erp_settings_service import ERPSettingsService
+    from app.utils.exceptions import BadRequestError
+    import pytest as _pt
+    with app.test_request_context():
+        for pw in ["ab #12", "p$Xq", 'a"b', " pw "]:
+            ERPSettingsService().save({"ERP_DB_PASSWORD": pw}, "tester")
+            assert dotenv_values(str(env_file))["ERP_DB_PASSWORD"] == pw     # as config.py reads it
+            assert app.config["ERP_DB_PASSWORD"] == pw
+        for bad in ["it's", "p${X}q"]:
+            with _pt.raises(BadRequestError):
+                ERPSettingsService().save({"ERP_DB_PASSWORD": bad}, "tester")
+        assert dotenv_values(str(env_file))["ERP_DB_PASSWORD"] == " pw "     # unchanged
+    baks = [p for p in env_file.parent.iterdir() if p.name.startswith(".env.bak-")]
+    assert len(baks) <= 10

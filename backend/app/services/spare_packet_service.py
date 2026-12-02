@@ -432,22 +432,44 @@ class SparePacketService:
         return float(v or 0)
 
     @staticmethod
-    def _erp_grn_after_gate(receipt):
-        """The ERP GRN line that most likely covers a gate receipt not yet
-        accepted (1 Dec 2026: "receipt me qc pending in erp dikha rha h but
-        receiving me nhi") - the part's first GRN on or after the gate day, the
-        same part + date match Receiving uses (ERP does not link a gate entry to
-        its GRN). None: no GRN made yet, so it is "GRN pending in ERP", not QC."""
+    def _erp_grns_after_gate(receipts):
+        """{receipt id: the ERP GRN line that most likely covers it, or None}
+        for gate receipts not yet accepted (1 Dec 2026: "receipt me qc pending
+        in erp dikha rha h but receiving me nhi") - the part's first GRN of
+        THIS plant (2 Dec 2026 audit: never another unit's) on or after the
+        gate day, the same part + date match Receiving uses (ERP does not link
+        a gate entry to its GRN). None: no GRN made yet, so "GRN pending in
+        ERP", not QC. One read for all of them (was one per receipt)."""
         from app.models.receiving_register import ReceivingRegister as R
-        if not receipt.gate_entry_dt or not receipt.part:
-            return None
-        g = (R.query.filter(func.upper(func.trim(R.item_cd)) == receipt.part.part_no.strip().upper(),
-                            R.grn_date >= receipt.gate_entry_dt, R.grn_no.isnot(None))
-             .order_by(R.grn_date, R.id).first())
-        if g is None:
-            return None
-        return {"grn_no": g.grn_no, "grn_date": _iso(g.grn_date),
-                "accept_qty": _n(g.accept_qty) if g.accept_qty is not None else None}
+        from app.utils.erp_unit import is_plant_doc
+        want = [r for r in receipts if r.gate_entry_dt and r.part and r.part.part_no]
+        out = {r.id: None for r in receipts}
+        if not want:
+            return out
+        codes = sorted({r.part.part_no.strip().upper() for r in want})
+        first = min(r.gate_entry_dt for r in want)
+        by_code = {}
+        for start in range(0, len(codes), 500):
+            chunk = codes[start:start + 500]
+            # item_cd as stored plus its upper-case form, so the item_cd index
+            # serves the usual (already upper-case) codes.
+            q = (R.query.filter(or_(R.item_cd.in_(chunk), func.upper(func.trim(R.item_cd)).in_(chunk)),
+                                R.grn_date >= first, R.grn_no.isnot(None))
+                 .order_by(R.grn_date, R.id))
+            for g in q:
+                if is_plant_doc(g.grn_no):
+                    by_code.setdefault((g.item_cd or "").strip().upper(), []).append(g)
+        for r in want:
+            g = next((x for x in by_code.get(r.part.part_no.strip().upper(), [])
+                      if x.grn_date and x.grn_date >= r.gate_entry_dt), None)
+            if g is not None:
+                out[r.id] = {"grn_no": g.grn_no, "grn_date": _iso(g.grn_date),
+                             "accept_qty": _n(g.accept_qty) if g.accept_qty is not None else None}
+        return out
+
+    @classmethod
+    def _erp_grn_after_gate(cls, receipt):
+        return cls._erp_grns_after_gate([receipt]).get(receipt.id)
 
     def grn_pending_receipts(self, store_code, part_ids=None):
         """Gate receipts ERP has made no GRN for yet (1 Dec 2026: "jo card h
@@ -462,7 +484,9 @@ class SparePacketService:
         rows = [r for r in q.order_by(SpareBatch.received_on.desc(), SpareBatch.id.desc()).all()
                 if is_plant_doc(r.gate_entry_no)]
         in_count = self._gate_in_count(store_code, rows)
-        return [r for r in rows if r.id not in in_count and self._erp_grn_after_gate(r) is None]
+        rows = [r for r in rows if r.id not in in_count]
+        grns = self._erp_grns_after_gate(rows)
+        return [r for r in rows if grns.get(r.id) is None]
 
     def _cap(self, receipt):
         """The most a receipt's packets may hold: what came in — for a gate
@@ -1475,7 +1499,8 @@ class SparePacketService:
         page = max(1, int(page or 1))
         if status in ("TO_PACK", "PACKED"):
             # These filter on what is packed, so every receipt is worked out.
-            out = [self.receipt_dict(r, counted_on=in_count.get(r.id)) for r in rows]
+            grns = self._erp_grns_after_gate([r for r in rows if r.source == "GATE" and not r.grn_no])
+            out = [self.receipt_dict(r, counted_on=in_count.get(r.id), erp_grns=grns) for r in rows]
             if status == "TO_PACK":
                 out = [r for r in out if r["verify_status"] != "PENDING" and r["to_pack"] > 0]
             else:
@@ -1486,8 +1511,9 @@ class SparePacketService:
             # audit: each receipt costs ~6 queries, so every receipt per page
             # was thousands of queries over Tailscale).
             total = len(rows)
-            page_rows = [self.receipt_dict(r, counted_on=in_count.get(r.id))
-                         for r in rows[(page - 1) * size: page * size]]
+            shown = rows[(page - 1) * size: page * size]
+            grns = self._erp_grns_after_gate([r for r in shown if r.source == "GATE" and not r.grn_no])
+            page_rows = [self.receipt_dict(r, counted_on=in_count.get(r.id), erp_grns=grns) for r in shown]
         return {"rows": page_rows, "total": total, "page": page,
                 "pages": -(-total // size), "page_size": size}
 
@@ -1776,7 +1802,7 @@ class SparePacketService:
             cache[section_id] = db.session.get(Section, section_id)
         return cache[section_id]
 
-    def receipt_dict(self, r, counted_on=None):
+    def receipt_dict(self, r, counted_on=None, erp_grns=None):
         packed = self._packed_of(r.id)
         counts = dict(db.session.query(SparePacket.status, func.count(SparePacket.id))
                       .filter(SparePacket.batch_id == r.id).group_by(SparePacket.status).all())
@@ -1803,7 +1829,7 @@ class SparePacketService:
             "qc": (None if r.source != "GATE" else "IN_COUNT" if counted_on
                    else "ACCEPTED" if r.grn_no else "QC_PENDING"),
             "counted_on": _iso(counted_on) if counted_on else None,
-            "erp_grn": (self._erp_grn_after_gate(r)
+            "erp_grn": ((erp_grns.get(r.id) if erp_grns is not None else self._erp_grn_after_gate(r))
                         if r.source == "GATE" and not r.grn_no and not counted_on else None),
             "accepted_qty": _n(accepted) if accepted is not None else None,
             "created_by": r.created_by, "created_at": _iso(r.created_at),

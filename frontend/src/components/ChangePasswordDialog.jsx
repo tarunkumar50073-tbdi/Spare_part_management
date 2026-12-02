@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import toast from "react-hot-toast";
 import Modal from "./Modal.jsx";
 import api from "../services/api";
@@ -12,7 +12,10 @@ export default function ChangePasswordDialog({ open, onClose }) {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
   const close = () => { setOldPw(""); setNewPw(""); setAgain(""); setErr(""); onClose(); };
+  // A fresh dialog every time it opens (2 Dec 2026 audit: a late error showed next time).
+  useEffect(() => { if (open) setErr(""); }, [open]);
   const save = async () => {
+    if (busy) return;                     // Enter twice / Enter + click: one request only
     setErr("");
     if (!oldPw) { setErr("Type your current password"); return; }
     if (newPw.length < 8) { setErr("The new password needs at least 8 characters"); return; }

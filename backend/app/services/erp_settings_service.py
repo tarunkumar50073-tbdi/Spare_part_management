@@ -55,6 +55,37 @@ def _env_path():
     return os.path.join(backend_dir, ".env")
 
 
+KEEP_BACKUPS = 10
+
+
+def _env_value(v):
+    """A value as one .env line in single quotes, so # quotes and spaces are
+    kept. Numbers stay bare. (${...} is still expanded by python-dotenv, so a
+    value with it fails the read-back check in save and is refused.)"""
+    if isinstance(v, int):
+        return str(v)
+    return "'" + str(v) + "'"
+
+
+def _read_env(path):
+    try:
+        from dotenv import dotenv_values
+    except ImportError:                          # no dotenv: the quoting alone stands
+        return None
+    # Read the way config.py's load_dotenv reads it (with ${} expansion).
+    return dotenv_values(path)
+
+
+def _prune_backups(path):
+    """Keep only the newest KEEP_BACKUPS .env.bak-* copies (each holds secrets)."""
+    import glob
+    for old in sorted(glob.glob(f"{glob.escape(path)}.bak-*"))[:-KEEP_BACKUPS]:
+        try:
+            os.remove(old)
+        except OSError:
+            pass
+
+
 class ERPSettingsService:
     def get(self):
         c = current_app.config
@@ -125,15 +156,26 @@ class ERPSettingsService:
             for i, line in enumerate(lines):
                 m = re.match(r"\s*([A-Z0-9_]+)\s*=", line)
                 if m and m.group(1) in changed:
-                    lines[i] = f"{m.group(1)}={changed[m.group(1)]}"
+                    lines[i] = f"{m.group(1)}={_env_value(changed[m.group(1)])}"
                     done.add(m.group(1))
             for key in KEYS:
                 if key in changed and key not in done:
-                    lines.append(f"{key}={changed[key]}")
+                    lines.append(f"{key}={_env_value(changed[key])}")
             tmp = f"{path}.tmp"
             with open(tmp, "w", encoding="utf-8", newline="\n") as fh:
                 fh.write("\n".join(lines) + "\n")
+            # The file must read back as what was typed (2 Dec 2026 audit: a
+            # password with # $ quotes or spaces came back different after the
+            # next start, and ERP stopped without a word) - else nothing changes.
+            back = _read_env(tmp)
+            if back is not None:
+                wrong = [k for k, v in changed.items() if back.get(k) != str(v)]
+                if wrong:
+                    os.remove(tmp)
+                    raise BadRequestError(f"{', '.join(wrong)}: could not be saved so that it reads back "
+                                          "the same - avoid ' and ${ in it")
             os.replace(tmp, path)
+            _prune_backups(path)
             for key, val in changed.items():
                 c[key] = val
         logger.info("ERP settings changed by %s: %s", user, ", ".join(sorted(changed)))
@@ -146,12 +188,14 @@ class ERPSettingsService:
         from app.services.erp_sync_service import ERPSyncService
         app = current_app._get_current_object()
         ERPSyncService().start_poller(app)
+        ERPSyncService.wake_poller()             # a new interval applies now, not after the old sleep
         try:
             ping = ERPDBClient().ping()
         except ERPDBNotConfigured:
             return {"ok": False, "error": "ERP host, user or password is not set"}
         except Exception as exc:                 # unreachable, wrong login ... - shown, not raised
-            return {"ok": False, "error": f"{type(exc).__name__}: {str(exc).splitlines()[0][:200]}"}
+            first = (str(exc).splitlines() or [""])[0][:200]
+            return {"ok": False, "error": f"{type(exc).__name__}: {first}" if first else type(exc).__name__}
 
         def read_now():
             try:

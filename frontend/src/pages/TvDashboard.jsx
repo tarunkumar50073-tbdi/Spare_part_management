@@ -32,6 +32,8 @@ import { useCan } from "../components/Can.jsx";
 // every chart (so clicks near a tick stalled). Store stock doesn't move that
 // fast — 2 minutes keeps it live enough at a quarter of the load.
 const REFRESH_MS = 120000;
+// Rows of a part's history read for its drill (PartHistoryView).
+const HISTORY_LIMIT = 100;
 
 const STORE = "MAINTENANCE";
 
@@ -1089,6 +1091,9 @@ export default function TvDashboard() {
     queryKey: ["board-value-trend", trendRange?.from, trendRange?.to, trendSec],
     queryFn: () => managementService.valueTrend(STORE, trendRange.from, trendRange.to, trendSec, { silent: true }).then((r) => r.data.data),
     enabled: Boolean(trendRange),
+    // Refreshed with the rest of the board (2 Dec 2026 audit: a picked range
+    // stayed frozen on the 24x7 TV).
+    refetchInterval: REFRESH_MS,
   });
   const trendRanged = Boolean(trendRange && trendQ.data);
   const trendPts = trendRanged ? trendQ.data.points || [] : trend?.series?.[trendView] || [];
@@ -1120,6 +1125,7 @@ export default function TvDashboard() {
     queryKey: ["board-movement", moveRange?.from, moveRange?.to, moveSec],
     queryFn: () => managementService.movement(STORE, moveRange.from, moveRange.to, moveSec, { silent: true }).then((r) => r.data.data),
     enabled: Boolean(moveRange),
+    refetchInterval: REFRESH_MS,
   });
   const moveMonthly = !moveRange || !moveQ.data;
   // Where the movement graph's small tip sits: over the middle of the bar the
@@ -1197,7 +1203,7 @@ export default function TvDashboard() {
   };
   const openHistoryOf = (part) => openAsync(
     { kind: "partHistory", title: part.part_no, part, history: [] },
-    () => fetchData(spareStockService.history(part.part_id, 100))
+    () => fetchData(spareStockService.history(part.part_id, HISTORY_LIMIT))
       .then((h) => ({ history: asList(h) || [], error: !Array.isArray(h) })),
     { push: true },
   );
@@ -2809,7 +2815,10 @@ function PartHistoryView({ frame, axis = "#64748b", grid = "#e2e8f0" }) {
   // Only the first opening is the opening stock; a later "opening" row is a
   // stock upload that set the stock to a new count (28 Nov 2026: "opening -1
   // dikha rha" read as an issue) - named as such.
-  const firstOpen = hist.map((h) => h.txn_type).lastIndexOf("OPENING");
+  // When the read hit its row limit the real opening is older than the rows
+  // shown, so every OPENING here is a later upload (2 Dec 2026 audit).
+  const histFull = (frame.history || []).length >= HISTORY_LIMIT;
+  const firstOpen = histFull ? -1 : hist.map((h) => h.txn_type).lastIndexOf("OPENING");
   const typeName = (h, i) => (h.txn_type === "OPENING" && i !== firstOpen ? "STOCK UPLOAD" : h.txn_type);
   // Stock holds its level until the next movement — a step, never a slope
   // between two dates — and the last level runs on to today.

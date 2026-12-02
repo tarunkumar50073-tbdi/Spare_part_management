@@ -61,3 +61,16 @@ def test_change_my_password_needs_the_current_one(app):
     assert me.get("/api/v1/stores").status_code == 200        # this sign-in stays
     assert other.get("/api/v1/stores").status_code == 401     # the other one ends
     assert app.test_client().post("/api/v1/auth/change-password", json={}).status_code == 401
+
+
+def test_change_password_stops_after_five_tries(app):
+    """2 Dec 2026 audit: no endless guessing of the current password."""
+    u = _user(pw="Start#2026")
+    me = _as(app, u)
+    for _ in range(5):
+        assert me.post("/api/v1/auth/change-password",
+                       json={"old_password": "wrong", "new_password": "New#20261"}).status_code == 400
+    r = me.post("/api/v1/auth/change-password", json={"old_password": "Start#2026", "new_password": "New#20261"})
+    assert r.status_code == 429
+    db.session.refresh(u)
+    assert u.check_password("Start#2026")

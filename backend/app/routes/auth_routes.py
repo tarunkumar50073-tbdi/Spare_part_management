@@ -58,6 +58,11 @@ def change_password():
         return error_response("Sign in first", 401)
     data = request.get_json(force=True) or {}
     old, new = data.get("old_password") or "", data.get("new_password") or ""
+    # 5 tries in 15 minutes, like the sign-in (2 Dec 2026 audit): a signed-in
+    # shared PC must not be a way to guess a password without limit.
+    from app.utils.rate_limit import over_limit
+    if over_limit(f"chpw:{user.id}", 5, 15 * 60):
+        return error_response("Too many tries - wait 15 minutes and try again", 429)
     if not user.check_password(old):
         return error_response("The current password is wrong", 400)
     if old == new:

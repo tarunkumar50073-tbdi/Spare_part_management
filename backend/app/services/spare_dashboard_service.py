@@ -454,11 +454,11 @@ class SpareDashboardService:
         ErpGrnPostingService gives them — quality_pending = GRN created in ERP,
         Maintenance / Tool Room have not accepted it in ERP yet (not issuable);
         check = ERP now accepts less than the app already added; to_add =
-        accepted in ERP, to be added to store stock by the next sync. `total`
-        is what waits on quality. There is no "awaiting GRN" step to count any
-        more — the GRN is created in ERP before the app sees the line — so
-        awaiting_grn is None, not an invented zero. `erp` is the mirror's
-        freshness, which every one of these figures depends on."""
+        accepted in ERP, to be added to store stock by the next sync.
+        awaiting_grn = gate entries that arrived with no GRN in ERP yet (1 Dec
+        2026; None only when that count could not be read). `total` = GRNs
+        waiting on quality + awaiting_grn; qty.* stay GRN quantities. `erp` is
+        the mirror's freshness, which every one of these figures depends on."""
         lines = self.erp_grn.lines(store_code)
         scope = self._scope_clause(section_id, section_ids)
         if scope is not None:
@@ -481,9 +481,13 @@ class SpareDashboardService:
         # while Packets listed these) - gate entries, counted once each.
         try:
             from app.services.spare_packet_service import SparePacketService
-            gate = SparePacketService().grn_pending_receipts(
-                store_code, in_section if scope is not None else None)
-            awaiting = len({(r.gate_entry_no or "").strip().upper() for r in gate})
+            # A savepoint: a failed read here must not leave the session
+            # aborted for the rest of the dashboard on PostgreSQL (2 Dec audit).
+            with db.session.begin_nested():
+                gate = SparePacketService().grn_pending_receipts(
+                    store_code, in_section if scope is not None else None)
+            # One per gate entry; a receipt without a gate entry no. counts alone.
+            awaiting = len({(r.gate_entry_no or "").strip().upper() or f"#{r.id}" for r in gate})
         except Exception:                  # never break the dashboard over this count
             awaiting = None
         return {

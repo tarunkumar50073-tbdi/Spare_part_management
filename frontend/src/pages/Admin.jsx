@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import toast from "react-hot-toast";
 import {
   Check, ClipboardCheck, Eye, KeyRound, Pencil, ScanBarcode, ShieldCheck, Trash2, Tv,
@@ -110,12 +110,22 @@ export default function Admin() {
   // The admin's 👁 (30 Nov 2026): one user's password on request, hidden again on a
   // second press or after 30 seconds.
   const [shownPw, setShownPw] = useState({});
+  // One timer per user, cleared on hide / show again / leaving the page, so a
+  // password shows for 30 s every time (2 Dec 2026 audit).
+  const pwTimers = useRef({});
+  useEffect(() => () => Object.values(pwTimers.current).forEach(clearTimeout), []);
+  const hidePassword = (id) => {
+    clearTimeout(pwTimers.current[id]);
+    delete pwTimers.current[id];
+    setShownPw((p) => { const n = { ...p }; delete n[id]; return n; });
+  };
   const showPassword = async (u) => {
-    if (shownPw[u.id]) { setShownPw((p) => { const n = { ...p }; delete n[u.id]; return n; }); return; }
+    if (shownPw[u.id]) { hidePassword(u.id); return; }
     try {
       const d = (await adminService.viewPassword(u.id)).data.data;
       setShownPw((p) => ({ ...p, [u.id]: d }));
-      setTimeout(() => setShownPw((p) => { const n = { ...p }; delete n[u.id]; return n; }), 30000);
+      clearTimeout(pwTimers.current[u.id]);
+      pwTimers.current[u.id] = setTimeout(() => hidePassword(u.id), 30000);
     } catch (e) {
       toast.error(e?.response?.data?.message || "Could not show the password");
     }

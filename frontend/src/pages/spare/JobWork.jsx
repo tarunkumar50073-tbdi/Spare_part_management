@@ -289,7 +289,7 @@ const RGP_STATE = {
 };
 const RGP_FILTERS = [{ key: "", label: "All" }, { key: "open", label: "Pending" }, { key: "hold", label: "Not gone out" }, { key: "closed", label: "Closed" }];
 const RGP_FILTER_TEST = {
-  open: (r) => r.state === "OPEN" || r.state === "PART_BACK",
+  open: (r) => r.state !== "CLOSED" && r.state !== "NOT_OUT",
   hold: (r) => r.state === "NOT_OUT",
   closed: (r) => r.state === "CLOSED",
 };

@@ -873,7 +873,9 @@ class SpareManagementService:
     # What opens from the Receipt · Issue · Consumption panel (28 Nov 2026:
     # "issue, receipt and consumption ka data alag alag dikhe and qty bhi and
     # value bhi"): the three lists apart, part-wise, each with qty and value,
-    # read by the graph's own rules so their totals are the bars' totals.
+    # read by the graph's own rules so their totals are the bars' totals
+    # (consumption: equal unless a whole period had more returns than issues,
+    # which the graph shows as 0 for that period).
     def movement_detail(self, store_code, date_from, date_to, section_id=None, section_ids=None):
         try:
             first = date.fromisoformat(str(date_from)[:10])
@@ -945,7 +947,11 @@ class SpareManagementService:
             base = dict(i or r_)
             iq = i["qty"] if i else 0.0
             rq = r_["qty"] if r_ else 0.0
-            base.update(issued_qty=round(iq, 2), returned_qty=round(rq, 2), qty=round(max(iq - rq, 0), 2),
+            # Net, not floored per part (2 Dec 2026 audit): a part returned in
+            # the range against an issue made before it gives a minus, so the
+            # list adds up to issue - return like the graph's bars (which floor
+            # only a whole period that had more returns than issues).
+            base.update(issued_qty=round(iq, 2), returned_qty=round(rq, 2), qty=round(iq - rq, 2),
                         lines=(i["lines"] if i else 0))
             base["value"] = _money(base["qty"] * base["rate"]) if base["rate"] is not None else None
             base["issued_value"] = _money(iq * base["rate"]) if base["rate"] is not None else None
@@ -962,6 +968,8 @@ class SpareManagementService:
 
         out = {"from": first.isoformat(), "to": last.isoformat(),
                "receipt": pack(receipt), "issue": pack(issue), "consumption": pack(use)}
+        c = out["consumption"]
+        c["qty"], c["value"] = max(c["qty"], 0), (max(c["value"], 0) if c["value"] is not None else None)
         out["consumption"]["returned_qty"] = round(sum(x["returned_qty"] for x in use), 2)
         out["consumption"]["returned_value"] = _money(sum(x.get("returned_value") or 0 for x in use))
         return out
@@ -974,16 +982,24 @@ class SpareManagementService:
         from collections import defaultdict
         if not issue_rows:
             return {}
+        from sqlalchemy import or_
+        from app.services.spare_stock_service import SpareStockService
         L = SpareStockLedger
-        ids = [i.id for i in issue_rows]
-        back = dict(db.session.query(L.return_of_id, func.sum(L.qty_delta))
-                    .filter(L.txn_type == "RETURN", L.return_of_id.in_(ids))
-                    .group_by(L.return_of_id).all())
-        back = {k: abs(float(v or 0)) for k, v in back.items()}
+        # Returned = the one rule of the Issue Register / Scan Part (2 Dec 2026
+        # audit): return slips + legacy RETURN rows, inspected rows not twice.
+        # Uses are matched over EVERY issue of these parts, not only the
+        # range's (as the Issuance report, 25 Nov audit): a use goes on the
+        # oldest issue with room, so matching only the range's issues gave the
+        # same issue a different "used" per date range.
+        part_ids = sorted({i.part_id for i in issue_rows})
+        every = (L.query.filter(L.part_id.in_(part_ids or [-1]), L.txn_type == "ISSUE",
+                                or_(L.status.is_(None), L.status != "CANCELLED")).all())
+        back = SpareStockService._returned_qty_map([i.id for i in every]) if every else {}
         try:
             from app.services.usage_service import usage_for_issues
-            used, _ = usage_for_issues(issue_rows, back)
+            used, _ = usage_for_issues(every, back)
         except Exception:                       # a department DB down: no use shown, no error
+            db.session.rollback()
             used = {}
         out = defaultdict(list)
         for i in sorted(issue_rows, key=lambda x: (x.created_at, x.id), reverse=True):

@@ -531,6 +531,17 @@ class ERPSyncService:
                     except Exception as exc:  # noqa: BLE001 — never let the poller thread die
                         ERPSyncService._last_error = f"{type(exc).__name__}: {exc}"
                         logger.exception("ERP sync failed")
-                time.sleep(every if every > 0 else 60)
+                # Waits on an event, not a plain sleep: Restart on the ERP
+                # Settings page wakes it, so a new interval applies at once
+                # (2 Dec 2026 audit: a 1-day interval kept its old sleep).
+                ERPSyncService._wake.wait(every if every > 0 else 60)
+                ERPSyncService._wake.clear()
 
         threading.Thread(target=loop, name="erp-sync-poller", daemon=True).start()
+
+    _wake = threading.Event()
+
+    @staticmethod
+    def wake_poller():
+        """End the poller's current wait so it reads the interval again now."""
+        ERPSyncService._wake.set()

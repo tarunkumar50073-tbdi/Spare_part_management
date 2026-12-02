@@ -239,3 +239,20 @@ def test_dashboard_counts_gate_entries_waiting_for_a_grn():
                                      item_cd=p.part_no, receipt_qty=4))
     db.session.commit()
     assert no not in {r.gate_entry_no for r in svc.grn_pending_receipts(STORE)}
+
+
+def test_another_plants_grn_is_not_taken_for_a_gate_receipt():
+    """2 Dec 2026 audit: a Plant 2 GRN (IN2627/002/...) of the same part does
+    not make this plant's gate receipt "QC pending"."""
+    p = _part()
+    _gate(p, 3, no=f"GE-P2-{p.part_no}")
+    r = _receipt(p)
+    db.session.add(ReceivingRegister(store_code="CHILD_PART", grn_no="IN2627/002/9191", grn_date=TODAY,
+                                     item_cd=p.part_no, receipt_qty=3))
+    db.session.commit()
+    assert svc.receipt_dict(r)["erp_grn"] is None
+    assert r.id in {x.id for x in svc.grn_pending_receipts(STORE)}
+    db.session.add(ReceivingRegister(store_code="CHILD_PART", grn_no="IN2627/001/9191", grn_date=TODAY,
+                                     item_cd=p.part_no, receipt_qty=3))
+    db.session.commit()
+    assert svc.receipt_dict(r)["erp_grn"]["grn_no"] == "IN2627/001/9191"

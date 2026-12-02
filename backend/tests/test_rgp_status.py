@@ -172,3 +172,18 @@ def test_a_hold_rgp_is_not_gone_out_and_takes_no_return():
     assert out["totals"]["not_out"] >= 1 and out["totals"]["not_out_qty"] >= 2
     party_row = next(x for x in out["parties"] if x["party_cd"] == party)
     assert party_row["open"] == 0
+
+
+def test_hold_lines_of_a_challan_are_not_pending_at_the_party():
+    """2 Dec 2026 audit: in a challan with a HOLD line and a gone-out line,
+    only the gone-out one is pending at the party."""
+    p, q = _part(), _part()
+    party = f"VR-{_n['n']}"
+    no = f"FO001/{_n['n']}10/26-27"
+    jobs.sync(rows=[_line(p.part_no, no, date(2026, 9, 1), 2, party, status="HOLD"),
+                    _line(q.part_no, no, date(2026, 9, 1), 3, party)], grns=[])
+    out = jobs.rgp_summary(today=TODAY)
+    r = _rgp(out, no)
+    assert (r["state"], r["pending"], r["held_qty"]) == ("OPEN", 3, 2)
+    party_row = next(x for x in out["parties"] if x["party_cd"] == party)
+    assert party_row["pending"] == 3

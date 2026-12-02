@@ -100,10 +100,14 @@ async def _handle(client_r, client_w):
     except Exception as exc:
         log.warning("DX Store not reachable on %s:%s - %s", TARGET_HOST, TARGET_PORT, exc)
         body = b"DX Store is not running on the server right now."
-        client_w.write(b"HTTP/1.1 502 Bad Gateway\r\nContent-Type: text/plain\r\nContent-Length: "
-                       + str(len(body)).encode() + b"\r\nConnection: close\r\n\r\n" + body)
-        await client_w.drain()
-        client_w.close()
+        try:                                     # the phone may have gone already
+            client_w.write(b"HTTP/1.1 502 Bad Gateway\r\nContent-Type: text/plain\r\nContent-Length: "
+                           + str(len(body)).encode() + b"\r\nConnection: close\r\n\r\n" + body)
+            await client_w.drain()
+        except (ConnectionError, OSError):
+            pass
+        finally:
+            client_w.close()
         return
     up_w.write(request_line + b"\r\n" + b"\r\n".join(kept) + b"\r\n\r\n")
     await up_w.drain()
