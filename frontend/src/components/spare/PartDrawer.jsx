@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import toast from "react-hot-toast";
@@ -130,6 +130,8 @@ export default function PartDrawer({ partId, onClose, back = null }) {
   const [counting, setCounting] = useState(false);
   const [draft, setDraft] = useState("");
   const [tracing, setTracing] = useState(false);
+  // Another part opened in the same panel starts on its details, not its trace.
+  useEffect(() => { setTracing(false); }, [partId]);
 
   const { data: ov, isPending, isError, refetch } = useQuery({
     queryKey: ["stock", "part-overview", partId],
@@ -177,8 +179,10 @@ export default function PartDrawer({ partId, onClose, back = null }) {
   return (
     <>
       <Modal open={partId != null} onClose={onClose} variant="drawer" size="xl"
-        onBack={back ? onClose : undefined} backLabel={back}
-        title={p ? `${p.part_no} — ${p.part_name || ""}` : "Part"}
+        // The trace opens inside this panel; its Back returns to the part.
+        onBack={tracing ? () => setTracing(false) : back ? onClose : undefined}
+        backLabel={tracing ? (p?.part_no || "Part") : back}
+        title={p ? (tracing ? `Traceability — ${p.part_no}` : `${p.part_no} — ${p.part_name || ""}`) : "Part"}
         footer={p && (
           <>
             {canLedger && (
@@ -186,9 +190,11 @@ export default function PartDrawer({ partId, onClose, back = null }) {
                 <History size={14} aria-hidden="true" /> Part Ledger
               </button>
             )}
-            <button type="button" className="btn-secondary" onClick={() => setTracing(true)}>
-              <Route size={14} aria-hidden="true" /> Trace
-            </button>
+            {!tracing && (
+              <button type="button" className="btn-secondary" onClick={() => setTracing(true)}>
+                <Route size={14} aria-hidden="true" /> Trace
+              </button>
+            )}
             {/* Deep link: Scan Part opens on this very part (contract), so the
                 operator lands on its status and actions without re-scanning. */}
             {canScan && (
@@ -199,7 +205,9 @@ export default function PartDrawer({ partId, onClose, back = null }) {
             )}
           </>
         )}>
-        {isPending ? (
+        {p && tracing ? (
+          <Traceability inline part={{ id: p.id, part_no: p.part_no }} />
+        ) : isPending ? (
           <div className="space-y-3">{Array.from({ length: 6 }).map((_, i) => <div key={i} className="skeleton h-12 w-full" />)}</div>
         ) : isError || !ov ? (
           <div className="py-10 text-center text-sm text-slate-500">
@@ -388,7 +396,6 @@ export default function PartDrawer({ partId, onClose, back = null }) {
           </div>
         )}
       </Modal>
-      {p && tracing && <Traceability part={{ id: p.id, part_no: p.part_no }} onClose={() => setTracing(false)} />}
     </>
   );
 }

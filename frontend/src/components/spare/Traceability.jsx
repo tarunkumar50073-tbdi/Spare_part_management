@@ -383,7 +383,10 @@ function PartHistory({ partId, partNo }) {
   );
 }
 
-export default function Traceability({ part, onClose }) {
+// `inline`: the trace inside the part panel itself (2 Dec 2026: "trace button
+// dabaye trace screen khul jaaye jisme abhi today issue wala dilog box khula
+// hua h") - no second dialog on top; the panel's Back returns to the part.
+export default function Traceability({ part, onClose, inline = false }) {
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
   // Keyed on the id, not the object: callers pass `part` inline, and a new
@@ -406,9 +409,8 @@ export default function Traceability({ part, onClose }) {
   const issues = (data?.movements || []).filter((m) => m.txn_type === "ISSUE");
   const none = <span className="text-slate-400">Nothing recorded</span>;
 
-  return (
-    <Modal open={!!part} onClose={onClose} size="xl"
-      title={part ? `Traceability — ${part.part_no}` : ""}>
+  const body = (
+    <>
       {loading ? (
         <div className="skeleton h-64 w-full" />
       ) : !data ? (
@@ -491,6 +493,13 @@ export default function Traceability({ part, onClose }) {
         <PartLedger ledger={data.ledger || []} partNo={data.part.part_no} stock={data.stock} />
         </>
       )}
+    </>
+  );
+  if (inline) return <div className="space-y-2">{body}</div>;
+  return (
+    <Modal open={!!part} onClose={onClose} size="xl"
+      title={part ? `Traceability — ${part.part_no}` : ""}>
+      {body}
     </Modal>
   );
 }
