@@ -128,6 +128,10 @@ export const spareStockService = {
   returnItem: (ledgerId, payload) => api.post(`/spare-stock/issues/${ledgerId}/return`, payload || {}),
   // Issues of a part still out on the floor — the pick-list for a return.
   returnableIssues: (partId) => api.get(`/spare-stock/parts/${partId}/returnable-issues`),
+  // Opening stock from ERP's live stock, no Excel (2 Dec 2026): preview, then apply.
+  erpOpeningPreview: (storeCode) => api.get("/spare-stock/erp-opening/preview", { params: { store_code: storeCode } }),
+  erpOpeningApply: (storeCode) => api.post("/spare-stock/erp-opening/apply", { confirm: "ERP" },
+    { params: { store_code: storeCode }, timeout: 600000 }),
   import: (file, storeCode) => {
     const formData = new FormData();
     formData.append("file", file);

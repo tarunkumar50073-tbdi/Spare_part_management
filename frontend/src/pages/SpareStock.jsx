@@ -12,6 +12,7 @@ import KpiCard from "../components/KpiCard.jsx";
 import Table from "../components/Table.jsx";
 import Can, { useCan } from "../components/Can.jsx";
 import UploadReportModal from "../components/UploadReportModal.jsx";
+import ErpOpeningDialog from "../components/spare/ErpOpeningDialog.jsx";
 import { useConfirm } from "../components/ConfirmDialog.jsx";
 import { spareStockService } from "../services/spareStockService.js";
 import { NO_ROWS, invalidateStock, stockKeys, useStockList } from "../lib/stockQueries.js";
@@ -221,6 +222,7 @@ export default function SpareStock() {
   const downloadTemplate = () => downloadFile(
     "/spare-stock/template", "spare_opening_stock_template.xlsx", { store_code: activeCode });
 
+  const [erpOpen, setErpOpen] = useState(false);
   const handleUpload = async (file) => {
     try {
       const res = await spareStockService.import(file, activeCode);
@@ -490,6 +492,14 @@ export default function SpareStock() {
           </p>
         </div>
         <div className="flex items-center gap-2">
+          {/* Opening stock from ERP's live stock, no Excel (2 Dec 2026). */}
+          {canEditStock && (
+            <button type="button" onClick={() => setErpOpen(true)}
+              className="btn-secondary inline-flex items-center gap-1.5 whitespace-nowrap"
+              title="Set every part's In Stock to ERP's live closing stock (0 where ERP has none) — preview first">
+              Opening from ERP
+            </button>
+          )}
           {/* Scanning-to-issue lives on the dedicated Scan Part screen now — no
               duplicate here. This screen is for counting stock + opening upload. */}
           <ExcelActions
@@ -665,6 +675,7 @@ export default function SpareStock() {
       )}
 
       <UploadReportModal report={report} onClose={() => setReport(null)} />
+      <ErpOpeningDialog open={erpOpen} onClose={() => setErpOpen(false)} storeCode={activeCode} onDone={load} />
     </div>
   );
 }

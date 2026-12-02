@@ -85,7 +85,7 @@ SERVICES = [
                   "supplier", "pending", "confirmation"]},
     {"key": "store_stock", "title": "Store Stock", "route": "/store-stock-spare",
      "category": "Inventory", "icon": "📦", "mod": "store_stock",
-     "keywords": ["stock", "count", "counting", "opening", "quantity", "qty", "in stock",
+     "keywords": ["opening from erp", "erp live stock", "erp se opening", "bina file opening", "stock", "count", "counting", "opening", "quantity", "qty", "in stock",
                   "on hand", "upload", "below min", "reorder", "excess", "above max",
                   "zero stock", "out of stock", "never counted", "stock value", "kitna stock",
                   "kam stock", "bin", "opening stock", "erp stock upload", "waiting for qc"]},

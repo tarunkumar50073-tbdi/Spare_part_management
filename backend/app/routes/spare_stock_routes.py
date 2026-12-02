@@ -622,6 +622,29 @@ def import_stock():
     return success_response(report, f"{report.get('updated', 0)} part(s) updated", 201)
 
 
+# Opening stock from ERP's live stock, no Excel (2 Dec 2026: "erp k live stock
+# se app chle ... manual stock file na upload karni pade"). Preview, then apply.
+@bp.route("/erp-opening/preview", methods=["GET"])
+@permission_required("store_stock", "update")
+def erp_opening_preview():
+    from app.services.erp_opening_service import ErpOpeningService
+    return success_response(ErpOpeningService().preview(_store_code()))
+
+
+@bp.route("/erp-opening/apply", methods=["POST"])
+@permission_required("store_stock", "update")
+def erp_opening_apply():
+    from app.services.erp_opening_service import ErpOpeningService
+    store_code = _store_code()
+    data = request.get_json(silent=True) or {}
+    if data.get("confirm") != "ERP":
+        raise BadRequestError('Confirm with {"confirm": "ERP"}')
+    report = ErpOpeningService().apply(store_code, user=_username())
+    if report.get("updated"):
+        publish("stock", {"store_code": store_code, "action": "erp-opening"})
+    return success_response(report, f"{report['updated']} part(s) set from ERP's live stock", 201)
+
+
 @bp.route("/erp-stock/template", methods=["GET"])
 @permission_required(SPARE_STOCK_VIEW, "view")
 def download_erp_template():
