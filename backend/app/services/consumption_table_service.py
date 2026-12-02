@@ -987,11 +987,13 @@ class ConsumptionTableService:
             "Issued to Dept": _dept_taken(i), "Issued To": _issued_to(i), "Rate": part.unit_price or None,   # a rate of 0 is a missing rate
             "Status": _issue_status(i), "Remarks": _issue_remark(i.remarks),
         }
+        # "_part_id": the part behind the line, for its panel on screen
+        # (2 Dec 2026) - not a column, so never in an Excel / PDF.
         if u.cancelled:
-            return {column: cells.get(column) for column in columns} | {"Qty Issued": u.qty}
+            return {column: cells.get(column) for column in columns} | {"Qty Issued": u.qty, "_part_id": part.id}
         one = _Tally(cells)
         one.add(u)
-        return one.row(columns)
+        return one.row(columns) | {"_part_id": part.id}
 
     # The one report (merged back on 18 Oct 2026: "issuance and consumption
     # report same dikh rhi h ... ye kaam merge me bhi ho sakta h"), its View

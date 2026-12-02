@@ -617,6 +617,9 @@ def test_issued_to_department_views(make, plant_at):
 
     listed = {_id(r["Issue No"]): r for r in _view(s, "list", *span)}
     assert (listed[i1]["Issued to Dept"], listed[i4]["Issued to Dept"]) == (press.name, weld.name)
+    # Each issue line names its part, so a click opens the part's panel (2 Dec 2026).
+    assert all(r.get("_part_id") in (a.id, b.id) for r in listed.values() if r["Issue No"] is not None
+               and not str(r.get("Date", "")).startswith(("Subtotal", "Total")))
     # The department filter is still the consuming one; these parts have no section.
     assert _view(s, "issued_to", *span, department=press.name) == [
         {"Issued to Dept": "Total", **dict.fromkeys(FIGURES, 0), "Value": 0.0, "Net Value": 0.0}]

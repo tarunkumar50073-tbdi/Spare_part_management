@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import { FileDown, FileSpreadsheet, FileText, Inbox, Lightbulb } from "lucide-react";
 import ErrorState from "../ErrorState.jsx";
+import { usePartDrawer } from "../../context/PartDrawerContext.jsx";
 import { num } from "../../lib/format.js";
 import { LIST_GROUPS, REPORT, consumptionAnalyticsService } from "../../services/consumptionAnalyticsService.js";
 
@@ -165,6 +166,11 @@ export function TableDownloads({ tq, params, view, blocked }) {
 
 export default function ConsumptionTable({ tq, view, filtered, longer, onPreset }) {
   const t = tq.data;
+  // A line of the Issue list opens the part's panel - stock, Part Ledger,
+  // Trace, Open in Scan Part - exactly as Today Issued does (2 Dec 2026:
+  // "issue register me part par click karke dekh sake tracibily bhi" -
+  // "jaise today me khulta h waise hi").
+  const { openPart } = usePartDrawer();
   // "Show every row" holds for the table it was asked on; a new table starts short again.
   const [allFor, setAllFor] = useState(null);
   // A new table opens at its top-left: the box would otherwise keep the last
@@ -320,7 +326,8 @@ export default function ConsumptionTable({ tq, view, filtered, longer, onPreset 
                     ? "bg-slate-100 dark:bg-navy-800 font-semibold text-slate-900 dark:text-white"
                     : gone ? "text-slate-400 dark:text-slate-500" : "";
                   return (
-                    <tr key={idx} className={`group ${tone}`}>
+                    <tr key={idx} className={`group ${tone} ${r._part_id ? "cursor-pointer" : ""}`}
+                      onClick={r._part_id ? () => openPart(r._part_id, { back: "Issue Register" }) : undefined}>
                       {columns.map((c, i) => (
                         <td
                           key={c}
