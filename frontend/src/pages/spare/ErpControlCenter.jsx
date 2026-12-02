@@ -568,9 +568,11 @@ function Reconciliation({ rec, onOpen }) {
                     <li key={g.part_id}>
                       <button type="button" onClick={() => onOpen(g.part_id)}
                         className="flex w-full items-center justify-between gap-3 py-1.5 text-left text-xs hover:text-toyotared">
-                        <span className="min-w-0">
-                          <span className="font-medium">{g.part_no}</span>
-                          <span className="ml-1.5 truncate text-slate-400">{g.part_name}</span>
+                        {/* The description is cut with "…" so it never runs
+                            over the gap and the value (2 Dec 2026). */}
+                        <span className="flex min-w-0 flex-1 items-baseline overflow-hidden" title={`${g.part_no} — ${g.part_name || ""}`}>
+                          <span className="shrink-0 font-medium">{g.part_no}</span>
+                          <span className="ml-1.5 min-w-0 truncate text-slate-400">{g.part_name}</span>
                         </span>
                         <span className="shrink-0 tabular">
                           <span className={g.gap_qty < 0 ? "text-rose-600 dark:text-rose-400" : "text-amber-600 dark:text-amber-400"}>
