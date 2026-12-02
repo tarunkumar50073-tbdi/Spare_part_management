@@ -60,13 +60,16 @@ export default function Modal({
       }
     };
     document.addEventListener("keydown", onKey);
-    const prevOverflow = document.body.style.overflow;
+    // The page stays still while any dialog is open, and scrolls again only
+    // when the LAST one closes (2 Dec 2026: "scroll bar kahan gayab ho gya" -
+    // each dialog put back the value it saw, so two closing in the other
+    // order left the page locked).
     document.body.style.overflow = "hidden";
     return () => {
       document.removeEventListener("keydown", onKey);
       const at = openStack.lastIndexOf(titleId);
       if (at >= 0) openStack.splice(at, 1);
-      document.body.style.overflow = prevOverflow;
+      if (!openStack.length) document.body.style.overflow = "";
       if (prevActive && prevActive.focus) prevActive.focus();
     };
   }, [open, titleId]);

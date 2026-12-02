@@ -121,6 +121,16 @@ export default function MainLayout() {
   const railCollapsed = narrow ? !narrowOpen : collapsed;
 
   const location = useLocation();
+  // A page change with no dialog left open never keeps the page locked
+  // (2 Dec 2026: "scroll bar gayab ... keyboard arrow se bhi niche nhi aa rha").
+  useEffect(() => {
+    const id = setTimeout(() => {
+      if (!document.querySelector('[role="dialog"]') && document.body.style.overflow === "hidden") {
+        document.body.style.overflow = "";
+      }
+    }, 300);
+    return () => clearTimeout(id);
+  }, [location.pathname]);
   useRealtime();   // one SSE connection for the whole shell
   const { activeStore } = useStores();
   // On a section page the heading is that section's own name (Maintenance …),
