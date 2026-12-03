@@ -178,7 +178,12 @@ export default function ReturnForm({ scan, target, source, onDone, onCancel }) {
           packet && { label: what === "packet" ? "Packet" : "Individual part", value: `${packet.code} · ${fmtQty(packet.qty, part.uom)}`, strong: true },
           inIssue.length > 1 && {
             label: "Still out on this issue",
-            value: `${inIssue.length} labels: ${inIssue.map((p) => fmtQty(p.qty, part.uom)).join(" + ")} — one comes back per return`,
+            // Short, and no longer "one per return" (3 Dec 2026: several come back at once).
+            value: (() => {
+              const sizes = [...new Set(inIssue.map((p) => qtyOf(p.qty)))];
+              const each = sizes.length === 1 ? ` of ${fmtQty(sizes[0], part.uom)} each` : "";
+              return `${inIssue.length} labels${each} · ${fmtQty(labelsOut, part.uom)} in all — return as many as came back`;
+            })(),
           },
           { label: "Original department", value: issue?.department, empty: issue ? "Not recorded" : "Pick the issue" },
           issue && { label: "Issued to", value: issue.issued_to, empty: "Not recorded" },
