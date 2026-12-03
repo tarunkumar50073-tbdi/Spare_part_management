@@ -19,7 +19,7 @@ function ManualEntry({ onSubmit, busy }) {
   const [code, setCode] = useState("");
   const inputRef = useRef(null);
   useEffect(() => {
-    const id = setTimeout(() => inputRef.current?.focus(), 0);
+    const id = setTimeout(() => inputRef.current?.focus({ preventScroll: true }), 0);
     return () => clearTimeout(id);
   }, []);
   // Cleared once the part is identified; kept when the operator chose to stay

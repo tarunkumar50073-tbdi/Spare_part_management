@@ -3,7 +3,6 @@ import { Outlet, useLocation } from "react-router-dom";
 import Sidebar from "../components/Sidebar.jsx";
 import { useStores } from "../context/StoreContext.jsx";
 import Topbar from "../components/Topbar.jsx";
-import BackToTop from "../components/BackToTop.jsx";
 import AssistantWidget from "../components/AssistantWidget.jsx";
 import ErrorBoundary from "../components/ErrorBoundary.jsx";
 import CommandPalette from "../components/CommandPalette.jsx";
@@ -176,7 +175,6 @@ export default function MainLayout() {
           </div>
         </main>
       </div>
-      <BackToTop />
       <AssistantWidget />
       <CommandPalette />
       {/* Greets a sign-in with what needs attention (once per login). */}

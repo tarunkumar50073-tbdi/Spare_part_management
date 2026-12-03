@@ -39,7 +39,7 @@ export default function PartSearch({
 
   useEffect(() => {
     if (!autoFocus) return undefined;
-    const id = setTimeout(() => inputRef.current?.focus(), 0);
+    const id = setTimeout(() => inputRef.current?.focus({ preventScroll: true }), 0);
     return () => clearTimeout(id);
   }, [autoFocus]);
 

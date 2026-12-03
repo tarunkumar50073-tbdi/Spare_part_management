@@ -61,10 +61,12 @@ export default function ScanPanel({
   const cameraCapable = false;
 
   // ---------- gun: keep the field ready for the next scan ----------
+  // preventScroll: the field takes the keys but the page stays where the
+  // operator scrolled (3 Dec 2026: "scroll bar apne aap uper chala jaata h").
   const focus = () => {
     if (method !== "gun" || !autoFocus || busy) return;
     if (document.querySelector("[aria-modal='true']")) return; // a dialog owns the keyboard
-    inputRef.current?.focus();
+    inputRef.current?.focus({ preventScroll: true });
   };
   // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => { focus(); }, [method, busy, autoFocus, focusSignal]);
@@ -77,7 +79,7 @@ export default function ScanPanel({
       if (method !== "gun" || busy || !autoFocus) return;
       if (e.target?.closest?.("input,textarea,select,button,a,label,[contenteditable]")) return;
       if (e.target?.closest?.(KEEP_FOCUS) || document.querySelector("[aria-modal='true']")) return;
-      inputRef.current?.focus();
+      inputRef.current?.focus({ preventScroll: true });
     };
     document.addEventListener("mouseup", onDocClick);
     return () => document.removeEventListener("mouseup", onDocClick);
