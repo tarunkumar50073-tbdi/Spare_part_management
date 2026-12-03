@@ -106,8 +106,10 @@ ISSUE_FIELDS = (
     "id", "issued_at", "issued_qty", "returned_qty", "outstanding_qty", "actual_qty",
     "department", "issued_to", "issued_to_mobile", "issued_to_code", "line_name", "line_no",
     "machine", "die_no", "status", "confirmed_at", "confirmed_by", "reference", "issued_by",
-    # The packet / unit the issue handed out whole (it comes back only whole).
-    "packet",
+    # The packet / unit the issue handed out whole (it comes back only whole),
+    # and every label of the issue still out (3 Dec 2026: "return me 1 par fix
+    # h" - an issue of 15 labels showed one, so the Return form fixed the qty).
+    "packet", "packets", "issue_no",
 )
 
 TIMELINE_KEYS = (

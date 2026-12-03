@@ -585,3 +585,29 @@ def test_inspect_route_enforces_store_and_permission(client, waiting_return):
     assert client.post(f"{url}/inspect", json={"result": "GOOD", "qty": 1}).status_code == 403
     db.session.expire_all()
     assert db.session.get(SpareReturn, doc.id).status == "INSPECTION_PENDING"
+
+
+def test_scan_result_lists_every_label_out_and_several_come_back_at_once():
+    """3 Dec 2026: "maine 15 part issue kiye but return me 1 par fix h" - the
+    scan result's open issue carries every label still out, and a return of
+    2 of 3 unit labels takes the scanned one first, then another."""
+    import datetime
+    from app.models.spare_packet import SpareBatch, SparePacket
+    p, iid = _issued(qty=3, stock=10)
+    b = SpareBatch(receipt_no=f"RCP-RT{p.id}", store_code="MAINTENANCE", part_id=p.id, source="OPENING",
+                   received_on=datetime.date(2026, 11, 26), qty=3)
+    db.session.add(b)
+    db.session.flush()
+    code = f"TB20261126{p.part_no}"
+    for n in (1, 2, 3):
+        db.session.add(SparePacket(code=code, kind="UNIT", batch_id=b.id, part_id=p.id, seq=n, qty=1,
+                                   status="ISSUED", issue_ledger_id=iid))
+    db.session.commit()
+    issue = next(i for i in ScanResultService().build(p.id)["open_issues"] if i["id"] == iid)
+    assert len(issue["packets"]) == 3 and issue["packet"] is not None
+    _return(iid, qty=2, reason="Excess / Not Required", scanned_code=code)
+    db.session.expire_all()
+    states = sorted(x.status for x in SparePacket.query.filter_by(issue_ledger_id=iid))
+    assert states.count("ISSUED") == 1 and _still_out(p.id, iid) == 1
+    issue = next(i for i in ScanResultService().build(p.id)["open_issues"] if i["id"] == iid)
+    assert len(issue["packets"]) == 1
