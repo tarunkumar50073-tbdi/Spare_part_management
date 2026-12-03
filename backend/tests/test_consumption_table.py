@@ -516,6 +516,7 @@ def test_part_view(make, plant_at):
     rows = _view(f.s, "part", *SPRING)
     # Net Value first, unrated parts after every rated one by Net Qty; never the cancelled p4.
     assert [r["Part No"] for r in rows] == [f.p1, f.p3, f.p6, f.p2, f.p5, "Total"]
+    assert rows[0].pop("_part_id")                  # the part behind the line, for its panel
     assert rows[0] == {
         "Part No": f.p1, "Item Description": f.p1_name, "Section": f.s.live_name,
         "Department": f.group, "UOM": "NOS", "Issues": 2, "Qty Issued": 5, "Qty Returned": 1,
@@ -1632,3 +1633,15 @@ def test_issue_remark_shows_what_the_store_wrote():
     assert _issue_remark("1 label of TB1 (RCP-A) — FIFO skipped: rusty · on PWM-34") == "FIFO skipped: rusty · on PWM-34"
     assert _issue_remark("Packet TB1 (unit, receipt RCP-A)") is None
     assert _issue_remark("for breakdown") == "for breakdown" and _issue_remark(None) is None
+
+
+def test_part_rows_of_every_view_carry_the_part_id(make):
+    """3 Dec 2026: a part line opens the part's panel in Part-wise and
+    Department + Part too, not only on the Issue list."""
+    s, used = make.store(), make.department()
+    day = date(2019, 3, 20)
+    a = _issue(s, used, qty=2, at=_utc(day))
+    rows = _view(s, "part", day, day)
+    named = [r for r in rows if r.get("Part No") and r["Part No"] != "Total"]
+    assert named and all(r.get("_part_id") for r in named)
+    assert not any(r.get("_part_id") for r in rows if r.get("Part No") == "Total")

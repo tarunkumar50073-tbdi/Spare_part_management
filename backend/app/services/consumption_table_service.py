@@ -478,6 +478,28 @@ def _pdf(title, columns, rows, notes, bold=(), muted=()):
     return buf
 
 
+
+def _with_part_ids(rows):
+    """Every row that names one part (the Issue list, Part-wise, Department +
+    Part ...) carries its "_part_id", so a click opens the part's panel on
+    screen (3 Dec 2026: "issue register me part par click nhi ho rha"). Not a
+    column: never in an Excel / PDF. Subtotal / total rows name no part."""
+    want = {str(r.get("Part No")).strip() for r in rows
+            if r.get("Part No") and "_part_id" not in r}
+    if not want:
+        return rows
+    ids = {}
+    want = sorted(want)
+    for start in range(0, len(want), 500):
+        for pid, no in db.session.query(Part.id, Part.part_no).filter(Part.part_no.in_(want[start:start + 500])):
+            ids[str(no).strip()] = pid
+    for r in rows:
+        if "_part_id" not in r and r.get("Part No"):
+            pid = ids.get(str(r["Part No"]).strip())
+            if pid is not None:
+                r["_part_id"] = pid
+    return rows
+
 class _Tally:
     """The figures of one group of counted issues. Money is at each part's
     CURRENT rate (the ledger keeps no rate per issue). An issue with no rate
@@ -668,7 +690,7 @@ class ConsumptionTableService:
             "label": chosen.label,
             "title": self._title(chosen, c),
             "columns": list(chosen.columns),
-            "rows": [_cells(r) for r in built.rows],
+            "rows": _with_part_ids([_cells(r) for r in built.rows]),
             "window": {"from": win.first.isoformat(), "to": win.last.isoformat(),
                        "days": (win.last - win.first).days + 1, "clamped_to_today": c.clamped,
                        "ledger_since": c.since.isoformat() if c.since else None,
