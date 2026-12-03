@@ -206,7 +206,10 @@ export default function ReturnForm({ scan, target, source, onDone, onCancel }) {
       <DocPicker legend="Original issue" name={`${uid}-issue`} docs={issues} value={pick.id} onChange={pick.setId}
         error={show("issue")} render={(d) => <IssueCard i={d} uom={part.uom} />} />
       {pick.gone && <GoneNote />}
-      {scan.packet && scan.packet.status !== "ISSUED" && (
+      {/* Not when a label of the same code is out on this issue: one code is
+          shared by a part's labels of a day (14 Nov 2026), so the scanned one
+          may be on the shelf while its twins are out (3 Dec 2026). */}
+      {scan.packet && scan.packet.status !== "ISSUED" && !(packet && packet.code === scan.packet.code) && (
         <Note tone="warn">Packet {scan.packet.code} is {String(scan.packet.status || "").toLowerCase()} — not out on an issue, so it cannot come back.</Note>
       )}
       {issue && (
