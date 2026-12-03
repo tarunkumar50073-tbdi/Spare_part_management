@@ -32,6 +32,20 @@ const KINDS = [
 // The ways a part is found that are a label scan, not a search.
 const SCANNED = new Set(["QR_SCAN", "SUPPLIER_BARCODE"]);
 
+// Can `want` be made of whole labels of these sizes? (2-decimal quantities)
+function wholeLabels(sizes, want) {
+  const w = Math.round(want * 100);
+  if (w <= 0) return false;
+  let reach = new Set([0]);
+  for (const sz of sizes.map((x) => Math.round(x * 100))) {
+    const next = new Set(reach);
+    reach.forEach((t) => { if (t + sz <= w) next.add(t + sz); });
+    reach = next;
+    if (reach.has(w)) return true;
+  }
+  return reach.has(w);
+}
+
 export default function ReturnForm({ scan, target, source, onDone, onCancel }) {
   const uid = useId();
   const { part } = scan;
@@ -59,6 +73,14 @@ export default function ReturnForm({ scan, target, source, onDone, onCancel }) {
 
   const [kind, setKind] = useState("UNUSED_RETURN");
   const [qty, setQty] = useState(() => stepMin(outstanding));
+  // Several labels of this issue still out (3 Dec 2026: "15 part issue kiye but
+  // return me 1 par fix h"): how many come back is typed, in whole labels -
+  // the scanned one first, the rest from this issue's labels (the server picks
+  // whole labels that add up, never part of one).
+  const labelSizes = inIssue.map((p) => qtyOf(p.qty));
+  const labelsOut = Math.round(labelSizes.reduce((a, b) => a + b, 0) * 100) / 100;
+  const multi = Boolean(packet) && inIssue.length > 1;
+  const [labelQty, setLabelQty] = useState(() => (packet ? qtyOf(packet.qty) : 0));
   const [reason, setReason] = useState("");
   const [returnedBy, setReturnedBy] = useState("");
   const [returner, setReturner] = useState(NO_PERSON);
@@ -70,10 +92,11 @@ export default function ReturnForm({ scan, target, source, onDone, onCancel }) {
   if (forId !== pick.id) {
     setForId(pick.id);
     setQty(stepMin(outstanding));
+    setLabelQty(packet ? qtyOf(packet.qty) : 0);
     setCounted(false);
   }
   const job = kind === "JOB_WORK_RETURN";
-  const backQty = packet ? qtyOf(packet.qty) : qtyOf(qty);
+  const backQty = packet ? (multi ? qtyOf(labelQty) : qtyOf(packet.qty)) : qtyOf(qty);
 
   // Kept on the confirm step while a write is in flight: this terminal's own
   // write empties the list (SSE refresh) before its response arrives.
@@ -89,7 +112,10 @@ export default function ReturnForm({ scan, target, source, onDone, onCancel }) {
   const what = packet ? (packet.kind === "UNIT" ? "individual part" : "packet") : null;
   const errors = {
     issue: !issue ? "Pick the original issue this part came from" : null,
-    qty: issue && !packet ? qtyError(qty, { max: outstanding, maxText: `Only ${fmtQty(outstanding, part.uom)} of this issue is still out` }) : null,
+    qty: issue && !packet ? qtyError(qty, { max: outstanding, maxText: `Only ${fmtQty(outstanding, part.uom)} of this issue is still out` })
+      : multi ? (qtyError(labelQty, { max: Math.min(labelsOut, outstanding), maxText: `Only ${fmtQty(Math.min(labelsOut, outstanding), part.uom)} in labels of this issue is still out` })
+        || (wholeLabels(labelSizes, qtyOf(labelQty)) ? null : `Whole labels only — the labels out are ${labelSizes.map((x) => num(x)).join(" + ")}`))
+        : null,
     reason: !reason ? (job ? "Choose why it needs job work" : "Choose the return reason") : null,
     note: reason === "Other" && !clean(note) ? "Describe the reason" : null,
     counted: !job && !counted ? "Count what came back and tick that it is verified" : null,
@@ -112,7 +138,8 @@ export default function ReturnForm({ scan, target, source, onDone, onCancel }) {
       title: job ? "Job work return" : "Return to store", icon: job ? Wrench : ArrowDownToLine, part, qty: payload.qty, uom: part.uom,
       moves: job ? [] : [{ from: "ISSUED", to: "STOCK_AVAILABLE" }],
       fields: [
-        packet && { label: what === "packet" ? "Packet (whole)" : "Individual part", value: packet.code },
+        packet && { label: what === "packet" ? "Packet (whole)" : "Individual part",
+          value: multi && backQty > qtyOf(packet.qty) ? `${packet.code} and more labels of this issue — ${fmtQty(backQty, part.uom)} in all` : packet.code },
         { label: "Original issue", value: `${fmtQty(it.issued_qty, part.uom)} on ${fmtStamp(it.issued_at)}` },
         { label: "Original department", value: it.department },
         { label: "Issued to", value: it.issued_to },
@@ -186,11 +213,19 @@ export default function ReturnForm({ scan, target, source, onDone, onCancel }) {
         <>
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             {packet ? (
+              multi ? (
+                <Field label="Return qty" required htmlFor={`${uid}-lqty`} error={show("qty")}
+                  hint={`${inIssue.length} labels of this issue still out (${fmtQty(labelsOut, part.uom)}) — ${packet.code} first, then the others; whole labels only`}>
+                  <QtyStepper id={`${uid}-lqty`} value={labelQty} onChange={setLabelQty}
+                    min={Math.min(...labelSizes)} max={Math.min(labelsOut, outstanding)} size="lg" label="Return quantity" />
+                </Field>
+              ) : (
               <Field label="Return qty">
                 <p className="flex min-h-[42px] items-center rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-[15px] font-bold text-slate-800 dark:border-navy-700 dark:bg-navy-800/60 dark:text-white">
                   {fmtQty(packet.qty, part.uom)} <span className="ml-2 text-[12px] font-medium text-slate-500">whole {what} {packet.code} — never part of it</span>
                 </p>
               </Field>
+              )
             ) : (
               <Field label="Return qty" required htmlFor={`${uid}-qty`} error={show("qty")}
                 hint={`Up to ${num(outstanding)}${part.uom ? ` ${part.uom}` : ""} still out on this issue`}>
