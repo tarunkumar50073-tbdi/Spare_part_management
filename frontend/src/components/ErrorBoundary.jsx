@@ -1,5 +1,6 @@
 import React from "react";
 import ErrorState from "./ErrorState.jsx";
+import { isChunkError, reloadForNewVersion } from "../utils/chunkReload.js";
 
 /**
  * Catches render/lifecycle errors in its subtree so one broken screen shows a
@@ -18,6 +19,8 @@ export default class ErrorBoundary extends React.Component {
   }
 
   componentDidCatch(error, info) {
+    // A tab from before a server update: reload once for the new files.
+    if (isChunkError(error) && reloadForNewVersion()) return;
     // Surface it for debugging; a real error reporter would hook in here.
     // eslint-disable-next-line no-console
     console.error("Render error:", error, info && info.componentStack);
