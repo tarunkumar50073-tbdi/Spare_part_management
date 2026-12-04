@@ -137,7 +137,7 @@ SERVICES = [
     # and what each department really used.
     {"key": "consumption", "title": "Issue Register", "route": "/consumption",
      "category": "Inventory", "icon": "📈", "mod": "spare_store",
-     "keywords": ["traceability", "tracibility", "purana issue", "issue register", "issue remarks", "remarks", "issuance report", "issuance", "issue list", "issued", "issue report", "kisko diya", "kitna diya",
+     "keywords": ["traceability", "tracibility", "purana issue", "issue register", "issue remarks", "remarks", "issuance report", "issuance", "issue list", "issued", "issue report", "kisko diya", "kitna diya", "issued by", "kisne issue kiya", "kisne diya",
                   "issued to", "person", "consumption", "usage", "consumed", "net", "returned", "trend",
                   "top parts", "department", "category", "yesterday", "last month",
                   "financial year", "full pack"]},

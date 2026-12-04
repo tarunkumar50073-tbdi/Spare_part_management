@@ -109,7 +109,8 @@ Use = namedtuple("Use", "issue part dept section day qty back cancelled")
 # the Issue Register's words.
 _L = SpareStockLedger
 ISSUE_COLUMNS = (_L.id, _L.part_id, _L.qty_delta, _L.created_at, _L.status, _L.actual_qty, _L.reference, _L.department, _L.issued_to, _L.issued_to_mobile,
-                 _L.issued_to_code, _L.employee_id, _L.remarks, _L.issue_no)
+                 _L.issued_to_code, _L.employee_id, _L.remarks, _L.issue_no,
+                 _L.created_by)
 # The screen's filters: the Part and Section rows picked, the consuming
 # department and the part type typed (None = all).
 Filters = namedtuple("Filters", "part section department type")
@@ -161,8 +162,11 @@ BY_DEPT_PART_COLUMNS = ("Issued to Dept", "Part No", "Item Description", "UOM", 
                         "Qty Returned", "Net Qty", "Rate", "Value", "Net Value")
 # The Issue list, in the Issue Register's words — Issued To = the person and the
 # mobile — with what came back against each issue beside what went out.
-LIST_COLUMNS = ("Date", "Time", "Issue No", "Reference", "Part No", "Item Description", "Section", "Department",
-                "Issued to Dept", "Issued To", "Qty Issued", "Qty Returned", "Net Qty", "Rate", "Value", "Net Value",
+# 4 Dec 2026: "section, department, issue to department same same se and issue
+# by nhi h" - Department left out (the Section names it already; Department-wise
+# keeps it) and Issued By added: the store login that gave the part out.
+LIST_COLUMNS = ("Date", "Time", "Issue No", "Reference", "Part No", "Item Description", "Section",
+                "Issued to Dept", "Issued To", "Issued By", "Qty Issued", "Qty Returned", "Net Qty", "Rate", "Value", "Net Value",
                 "Status", "Remarks")
 
 # Remarks (15 Nov 2026: "m/c no. sayaad remarks me daali thi wo nhi dikha rha"):
@@ -374,6 +378,14 @@ def _clean(v):
 def _dept_taken(i):
     """The department written on the issue (who it was handed to), or None."""
     return _clean(i.department)
+
+
+def _login_names():
+    """Login ID -> the person's name, for Issued By (the store login that gave
+    the part out); a login with no name shows its ID."""
+    from app.models.user import User
+    return {u.username: u.full_name for u in User.query.with_entities(User.username, User.full_name)
+            if u.full_name and u.full_name.strip()}
 
 
 def _issued_to(i):
@@ -972,6 +984,7 @@ class ConsumptionTableService:
         counts it."""
         rows, subtotals, cancelled = [], [], []
         total, struck = _Tally({}), 0
+        names = _login_names() if "Issued By" in columns else {}
         open_ = None                                  # [key, label, _Tally, cancelled count]
 
         def close():
@@ -993,20 +1006,21 @@ class ConsumptionTableService:
             else:
                 open_[2].add(u)
                 total.add(u)
-            rows.append(self._issue_row(u, columns))
+            rows.append(self._issue_row(u, columns, names))
         close()
         total.cells = {"Date": TOTAL, "Issue No": _count(total.issues, struck)}
         rows.append(total.row(columns))
         return Built(rows, total, subtotals, cancelled)
 
     @staticmethod
-    def _issue_row(u, columns):
+    def _issue_row(u, columns, names=None):
         i, part = u.issue, u.part
         on, at = _stamp(i.created_at).split(" ")
         cells = {
             "Date": on, "Time": at, "Issue No": i.issue_no or i.id, "Reference": i.reference, "Part No": part.part_no,
             "Item Description": part.part_name, "Section": u.section, "Department": u.dept,
-            "Issued to Dept": _dept_taken(i), "Issued To": _issued_to(i), "Rate": part.unit_price or None,   # a rate of 0 is a missing rate
+            "Issued to Dept": _dept_taken(i), "Issued To": _issued_to(i),
+            "Issued By": (names or {}).get(i.created_by) or i.created_by, "Rate": part.unit_price or None,   # a rate of 0 is a missing rate
             "Status": _issue_status(i), "Remarks": _issue_remark(i.remarks),
         }
         # "_part_id": the part behind the line, for its panel on screen

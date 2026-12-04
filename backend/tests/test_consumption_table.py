@@ -761,8 +761,8 @@ def test_table_endpoint(client, make, plant_at):
     assert issuance == body
 
     columns = {
-        "list": ["Date", "Time", "Issue No", "Reference", "Part No", "Item Description", "Section", "Department",
-                 "Issued to Dept", "Issued To", "Qty Issued", "Qty Returned", "Net Qty", "Rate", "Value", "Net Value",
+        "list": ["Date", "Time", "Issue No", "Reference", "Part No", "Item Description", "Section",
+                 "Issued to Dept", "Issued To", "Issued By", "Qty Issued", "Qty Returned", "Net Qty", "Rate", "Value", "Net Value",
                  "Status", "Remarks"],
         "day": ["Date", "Day", *FIGURES],
         "week": ["Week", *FIGURES],
@@ -1069,8 +1069,8 @@ def test_reports_page_no_longer_offers_consumption(client, make):
 # workbook of it all — downloads only. One report since 18 Oct 2026.
 
 XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
-LIST_COLUMNS = ("Date", "Time", "Issue No", "Reference", "Part No", "Item Description", "Section", "Department",
-                "Issued to Dept", "Issued To", "Qty Issued", "Qty Returned", "Net Qty", "Rate", "Value", "Net Value",
+LIST_COLUMNS = ("Date", "Time", "Issue No", "Reference", "Part No", "Item Description", "Section",
+                "Issued to Dept", "Issued To", "Issued By", "Qty Issued", "Qty Returned", "Net Qty", "Rate", "Value", "Net Value",
                 "Status", "Remarks")
 LIST_FIGURES = ("Qty Issued", "Qty Returned", "Net Qty", "Rate", "Value", "Net Value")
 ISSUED = ("Issues", "Parts", "Qty Issued", "Value")
@@ -1147,7 +1147,7 @@ def test_every_view_names_the_consuming_department_never_the_taker(make):
 
     assert _cut(_view(s, "department", *span), "Department", "Section", "Qty Issued", "Net Qty", "Net Value") == [
         (maint.name, s.live_name, 4, 4, 100), ("Total", None, 4, 4, 100)]
-    assert _view(s, "list", *span)[0]["Department"] == maint.name
+    # The Issue list has no Department column (4 Dec 2026): its Section names it.
     for view in ("person", "part", "category"):
         rows = _view(s, view, *span)
         assert rows[0]["Department"] == maint.name and taker.name not in {r["Department"] for r in rows}, view
@@ -1200,17 +1200,17 @@ def test_issue_list_on_the_floor(make, plant_at):
     assert (out["title"], out["group"], out["label"]) == (
         "Issue Register Issue list 01.03.2026 to 30.04.2026", "day", "Issue list")
     rows = out["rows"]
-    assert _cut(_ids(rows), "Date", "Time", "Issue No", "Part No", "Section", "Department", *LIST_FIGURES) == [
-        ("10.03.2026", "09:00", f.i1, f.p1, f.s.live_name, f.group, 2, 1, 1, 10, 20, 10),   # 1 back on 5 Apr
-        ("10.03.2026", "15:00", f.i3, f.p2, f.zed, f.zed, 4, 0, 4, None, None, None),       # no rate: no value
-        ("Subtotal 10.03.2026", None, "2 issues", None, None, None, 6, 1, 5, None, 20, 10),
-        ("01.04.2026", "01:30", f.i2, f.p1, f.s.live_name, f.group, 3, 0, 3, 10, 30, 30),   # 31 Mar 20:00 UTC
-        ("01.04.2026", "10:00", f.i4, f.p3, f.old, f.old, 1, 0, 1, 5, 5, 5),
-        ("01.04.2026", "11:00", f.i5, f.p4, None, "No section", 5, None, None, 2, None, None),   # cancelled
-        ("01.04.2026", "12:00", f.i6, f.p5, None, "No section", 2, 0, 2, None, None, None),
-        ("01.04.2026", "13:00", f.i7, f.p6, f.s.live_name, f.group, 6, 0, 6, None, None, None),
-        ("Subtotal 01.04.2026", None, "4 issues + 1 cancelled", None, None, None, 12, 0, 12, None, 35, 35),
-        ("Total", None, "6 issues + 1 cancelled", None, None, None, 18, 1, 17, None, 55, 45),
+    assert _cut(_ids(rows), "Date", "Time", "Issue No", "Part No", "Section", *LIST_FIGURES) == [
+        ("10.03.2026", "09:00", f.i1, f.p1, f.s.live_name, 2, 1, 1, 10, 20, 10),   # 1 back on 5 Apr
+        ("10.03.2026", "15:00", f.i3, f.p2, f.zed, 4, 0, 4, None, None, None),       # no rate: no value
+        ("Subtotal 10.03.2026", None, "2 issues", None, None, 6, 1, 5, None, 20, 10),
+        ("01.04.2026", "01:30", f.i2, f.p1, f.s.live_name, 3, 0, 3, 10, 30, 30),   # 31 Mar 20:00 UTC
+        ("01.04.2026", "10:00", f.i4, f.p3, f.old, 1, 0, 1, 5, 5, 5),
+        ("01.04.2026", "11:00", f.i5, f.p4, None, 5, None, None, 2, None, None),   # cancelled
+        ("01.04.2026", "12:00", f.i6, f.p5, None, 2, 0, 2, None, None, None),
+        ("01.04.2026", "13:00", f.i7, f.p6, f.s.live_name, 6, 0, 6, None, None, None),
+        ("Subtotal 01.04.2026", None, "4 issues + 1 cancelled", None, None, 12, 0, 12, None, 35, 35),
+        ("Total", None, "6 issues + 1 cancelled", None, None, 18, 1, 17, None, 55, 45),
     ]
     assert _cut(rows, "Reference", "Issued To", "Status") == [
         ("REQ-0001", "Ravi Kumar", "Installed"),
@@ -1295,9 +1295,9 @@ def test_issue_list_agrees_with_the_issue_register(make, plant_at):
         f.i1, f.i3, f.i2, f.i4, f.i5, f.i6, f.i7)]
     for mine, theirs in zip(issues, register):
         assert f"{mine['Date']} {mine['Time']}" == theirs["Date & Time"], mine["Issue No"]
-        assert _cut([mine], "Reference", "Part No", "Item Description", "Section", "Department", "Status",
+        assert _cut([mine], "Reference", "Part No", "Item Description", "Section", "Status",
                     "Qty Issued") == (
-            _cut([theirs], "Reference", "Part No", "Item Description", "Section", "Consumer", "Status", "Qty Issued")), mine
+            _cut([theirs], "Reference", "Part No", "Item Description", "Section", "Status", "Qty Issued")), mine
     assert issues[3]["Reference"] == "DOC-77"
 
 
@@ -1354,8 +1354,8 @@ def test_person_wise(make):
         ("Not recorded", None, "No section", 1, 1, 5, None),
         ("Total", None, None, 5, 5, 15, 50)]
     listed = {_id(r["Issue No"]): r for r in _view(s, "list", *span)}
-    assert (listed[a]["Issued To"], listed[a]["Department"]) == (f"Ravi {_TAG}", maint.name)
-    assert (listed[b]["Issued To"], listed[b]["Department"]) == ("Ravi K", "No section")
+    assert listed[a]["Issued To"] == f"Ravi {_TAG}" and "Department" not in listed[a]
+    assert listed[b]["Issued To"] == "Ravi K"
 
 
 def test_the_filter_bar_offers_the_consuming_departments_only(client, make):
@@ -1389,7 +1389,7 @@ def test_old_links_open_the_one_report(client, make, plant_at):
 
     def issues(out):
         skip = set(out["subtotal_rows"]) | {len(out["rows"]) - 1}
-        return [(_id(r["Issue No"]), r["Department"]) for i, r in enumerate(out["rows"]) if i not in skip]
+        return [(_id(r["Issue No"]), r["Section"] or "No section") for i, r in enumerate(out["rows"]) if i not in skip]
 
     old = c.get(URL, query_string={"store_code": f.s.code, "report": "issuance", "view": "list", "department": f.zed,
                                    "from": "2026-03-01", "to": "2026-04-30"}).get_json()["data"]
