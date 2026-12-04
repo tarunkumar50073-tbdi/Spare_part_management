@@ -203,6 +203,10 @@ def test_an_accepted_gate_receipt_taken_into_a_later_count_has_nothing_to_verify
     row = next(r for r in svc.receipts(STORE)["rows"] if r["gate_entry_no"] == gate)
     assert row["qc"] == "IN_COUNT" and row["counted_on"] == TODAY.isoformat()
     assert gate not in {r["gate_entry_no"] for r in svc.receipts(STORE, status="PENDING")["rows"]}
+    # 4 Dec 2026 (CNMM2590): so Old stock offers its labels - it is not
+    # "waiting in a receipt" that Receipts no longer lists.
+    figs = svc.old_figures(p.id)
+    assert figs["waiting_in_receipts"] == 0 and figs["to_label"] == figs["on_hand"] > 0
 
 
 def test_gate_receipt_says_grn_pending_until_erp_makes_the_grn():

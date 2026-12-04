@@ -956,7 +956,14 @@ class SparePacketService:
         batches = scope(SpareBatch.query.filter(
             SpareBatch.source != "OPENING", SpareBatch.loose_note.is_(None),
             or_(SpareBatch.source != "GATE", SpareBatch.grn_no.isnot(None))), SpareBatch.part_id).all()
+        # A gate receipt whose material is already in the part's stock count
+        # is not "to verify" in Receipts (it says "Label from Old stock"), so it
+        # waits for nothing here either (4 Dec 2026: CNMM2590 after Opening
+        # from ERP - neither tab offered its labels).
+        in_count = self._gate_in_count(store_code, batches)
         for b in batches:
+            if b.id in in_count:
+                continue
             cap = self._cap(b)
             limit = cap if b.verify_status == "PENDING" else min(float(b.verified_qty or 0), cap)
             left = round(limit - float(in_batch.get(b.id) or 0), 2)
