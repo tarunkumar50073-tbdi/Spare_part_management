@@ -54,11 +54,14 @@ export const LABEL_SIZES = [
   // The store's polyester roll, 20 x 20 mm (13 Nov 2026: "polister lablel 20*20
   // ka roll h uske hisab se bhi setting kar de"): the same QR + code layout.
   { key: "P20", label: "Polyester roll", w: 20, h: 20 },
+  // The jewellery (ring) tag, 60 x 12 mm: two flaps and a thin tail between
+  // them, the QR on both flaps (7-8 Dec 2026 test prints on the GoDEX).
+  { key: "J60", label: "Jewellery", w: 60, h: 12 },
   { key: "S", label: "Small part", w: 50, h: 25 },
   { key: "M", label: "Medium", w: 75, h: 50 },
   { key: "L", label: "Large part", w: 100, h: 50 },
 ];
-export const LABEL_LIMITS = { minW: 15, maxW: 150, minH: 15, maxH: 100 };
+export const LABEL_LIMITS = { minW: 15, maxW: 150, minH: 12, maxH: 100 };
 
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 
@@ -195,11 +198,57 @@ function face(p, dsPt) {
   </div>`;
 }
 
+// The jewellery label (60 x 12): its QR carries the code only, so its squares
+// stay big on a 12 mm flap (the test print that passed, 7 Dec 2026).
+export const isJewel = (w, h) => Number(w) === 60 && Number(h) === 12;
+export const jewelQr = (p) => String(p.code || "");
+// The date part of the code (TB20261207) - the Part No. is printed above it.
+export const jewelStem = (p) => {
+  const code = String(p.code || ""), no = String(p.part?.part_no || "").toUpperCase().replace(/[^A-Z0-9]/g, "");
+  return no && code.toUpperCase().includes(no) ? code.slice(0, code.toUpperCase().indexOf(no)) || code : code;
+};
+// The jewellery label as a ring tag (8 Dec 2026: "both side qr code dede ...
+// like ring me tag lg k aata h", then "qr chota kr de ... 12 mm k according"):
+// the same QR on both flaps, each at the flap's outer end, with the Part No.,
+// date code and location beside it; nothing on the thin tail (23-38 mm).
+export const JEWEL = {
+  dots: 4, edge: 0.1, gap: 0.4, leftEnd: 22.8, rightStart: 38.3,
+  pn: [4.6, 1.3], stem: [3.8, 4.5], loc: [3.8, 7.4],
+};
+
+function jewelHtml(packets, zoom) {
+  const fit = zoom ? `body { zoom: ${zoom}; }` : "";
+  const J = JEWEL;
+  const lines = (p, side) => {
+    const part = p.part || {};
+    return [[part.part_no, J.pn], [jewelStem(p), J.stem], [p.location, J.loc]].filter(([t]) => t)
+      .map(([t, [pt, y]]) => `<div style="${side};top:${y}mm;font-size:${pt}pt">${esc(t)}</div>`).join("");
+  };
+  return `<!doctype html><html><head><meta charset="utf-8"><style>
+    * { box-sizing: border-box; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+    html, body { margin: 0; padding: 0; background: #fff; }
+    @page { size: 60mm 12mm; margin: 0; }
+    .lbl { position: relative; overflow: hidden; width: 60mm; height: 12mm; color: #000;
+           font-family: Arial, Helvetica, sans-serif; font-weight: 700; page-break-after: always; break-after: page; }
+    .lbl:last-child { page-break-after: auto; break-after: auto; }
+    .lbl > * { position: absolute; line-height: 1.1; white-space: nowrap; }
+    .q { top: 2.4mm; width: 7.2mm; } .q svg { display: block; width: 100%; height: auto; }
+    ${fit}
+  </style></head><body>${packets.map((p) => {
+    const qr = qrSvgString(jewelQr(p), { size: 200, quiet: 0 });
+    return `<div class="lbl">
+    <div class="q" style="left:${J.edge}mm">${qr}</div>${lines(p, `left:${(J.edge + 7.2 + J.gap).toFixed(1)}mm`)}
+    <div class="q" style="right:${J.edge}mm">${qr}</div>${lines(p, `left:${J.rightStart}mm`)}
+  </div>`;
+  }).join("")}</body></html>`;
+}
+
 // One label per page at `size` ({ w, h } in mm). `zoom` scales the page for an
 // on-screen preview only; the print itself is always at true size.
 export function packetLabelsHtml(packets, { size, zoom } = {}) {
   const w = clamp(Number(size?.w) || 100, LABEL_LIMITS.minW, LABEL_LIMITS.maxW);
   const h = clamp(Number(size?.h) || 50, LABEL_LIMITS.minH, LABEL_LIMITS.maxH);
+  if (isJewel(w, h)) return jewelHtml(packets, zoom);
   const tier = labelTier(h, w);
   return tinyHtml(packets, w, h, zoom, codePtMax(tier));
   const t = TIERS[tier];

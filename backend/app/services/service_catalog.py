@@ -50,7 +50,7 @@ SERVICES = [
     # substring, and those would pull these into every stock question.
     {"key": "spare_packets", "title": "Packets & QR Labels", "route": "/spare-packets",
      "category": "Inventory", "icon": "🏷️", "mod": "spare_packets",
-     "keywords": ["grn pending", "grn nahi bana", "qc pending receipt", "qr label", "qr code", "label print", "print label", "sticker", "tag", "packet",
+     "keywords": ["grn pending", "grn nahi bana", "qc pending receipt", "qr label", "jewellery label", "jewellery tag", "jewelry tag", "ring tag", "60x12", "qr code", "label print", "print label", "sticker", "tag", "packet",
                   "packing", "fifo", "box label", "supplier label", "gate entry qr", "receipt",
                   "verify", "undo verify", "qc pending receipt", "to verify", "label printer", "godex",
                   "printer setup", "direct print", "label helper", "print helper",

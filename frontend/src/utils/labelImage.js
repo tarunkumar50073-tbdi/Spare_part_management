@@ -17,7 +17,7 @@
 // dots a square as the label has room for; "QR size" on this PC steps one dot
 // a square at a time (tune.mod). The old fixed size in mm (tune.qr) is no
 // longer used.
-import { DOTS_PER_MM, LABEL_QR_VERSION, PRINTER_DPI, TIERS, TINY, codePtMax, fitPt, labelTier, qrDots, tinyQr } from "./packetLabels.js";
+import { DOTS_PER_MM, JEWEL, LABEL_QR_VERSION, PRINTER_DPI, TIERS, TINY, codePtMax, fitPt, isJewel, jewelQr, jewelStem, labelTier, qrDots, tinyQr } from "./packetLabels.js";
 import { qrMatrix } from "./barcodeRender.js";
 
 export const DPI = PRINTER_DPI;
@@ -62,8 +62,8 @@ export function saveTune(size, tune) {
   } catch { /* remembered for this visit only */ }
 }
 
-function qrRows(text) {
-  const m = qrMatrix(text, LABEL_QR_VERSION);
+function qrRows(text, version = LABEL_QR_VERSION) {
+  const m = qrMatrix(text, version);
   const n = m.getWidth();
   const rows = [];
   for (let y = 0; y < n; y += 1) {
@@ -221,11 +221,48 @@ function drawFull(ctx, p, w, h, tier, tune) {
   }
 }
 
+// The jewellery (ring) tag, 60 x 12: the same QR (code only) on both flaps at
+// their outer ends, Part No. + date code + location beside each; this PC's
+// left / right, up / down, QR size and text size apply as on any label.
+function jewelFit(p, tune) {
+  const rows = qrRows(jewelQr(p), null);
+  const n = rows.length;
+  const most = Math.max(3, Math.floor((11 * PX) / n));
+  const dots = Math.min(most, tune.mod ? Math.max(3, Math.round(tune.mod)) : JEWEL.dots);
+  return { rows, n, dots, auto: JEWEL.dots, most, side: (n * dots) / PX };
+}
+
+function drawJewel(ctx, p, tune) {
+  const f = jewelFit(p, tune);
+  const J = JEWEL, s = tune.text / 100, dx = tune.dx || 0, dy = tune.dy || 0;
+  const top = Math.min(Math.max(0, (12 - f.side) / 2 + dy), 12 - f.side);
+  const leftQ = Math.max(0, J.edge + dx), rightQ = Math.min(60 - f.side, 60 - J.edge - f.side + dx);
+  drawQr(ctx, f.rows, leftQ, top, f.dots);
+  drawQr(ctx, f.rows, rightQ, top, f.dots);
+  const part = p.part || {};
+  const block = (x, maxMm) => {
+    for (const [t, [pt, y]] of [[part.part_no, J.pn], [jewelStem(p), J.stem], [p.location, J.loc]]) {
+      if (!t) continue;
+      let size = pt * s;
+      font(ctx, size, "Arial, Helvetica, sans-serif");
+      while (size > 2.4 && ctx.measureText(t).width / PX > maxMm) { size -= 0.2; font(ctx, size, "Arial, Helvetica, sans-serif"); }
+      text(ctx, t, x, y + dy);
+    }
+  };
+  const lx = leftQ + f.side + J.gap;
+  block(lx, J.leftEnd - lx);
+  const rx = J.rightStart + dx;
+  block(rx, rightQ - J.gap - rx);
+}
+
 // The QR a label gets on this PC: its squares (n), dots a square (dots; auto
 // and the most that fit) and its size in mm (side) — for the "QR size" step.
 export function qrFit(packet, size, tune = savedTune(size)) {
   const w = Number(size.w), h = Number(size.h);
-  const tier = labelTier(h, w);
+  if (isJewel(w, h)) {
+    const j = jewelFit(packet, tune);
+    return { n: j.n, dots: j.dots, auto: j.auto, most: j.most, side: j.side };
+  }
   const f = tinyFit(packet, w, h, tune);   // every size: the tiny layout (13 Nov 2026)
   return { n: f.n, dots: f.dots, auto: f.auto, most: f.most, side: f.side };
 }
@@ -240,8 +277,8 @@ export function labelCanvas(packet, size, tune = savedTune(size)) {
   const ctx = canvas.getContext("2d");
   ctx.fillStyle = "#fff";
   ctx.fillRect(0, 0, canvas.width, canvas.height);
-  const tier = labelTier(h, w);
-  drawTiny(ctx, packet, w, h, tune);       // every size: QR + code only (13 Nov 2026)
+  if (isJewel(w, h)) drawJewel(ctx, packet, tune);
+  else drawTiny(ctx, packet, w, h, tune);       // every size: QR + code only (13 Nov 2026)
   const img = ctx.getImageData(0, 0, canvas.width, canvas.height);
   const d = img.data;
   for (let i = 0; i < d.length; i += 4) {
