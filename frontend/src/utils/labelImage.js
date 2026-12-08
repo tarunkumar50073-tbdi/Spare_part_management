@@ -244,21 +244,22 @@ function drawJewel(ctx, p, tune) {
   drawQr(ctx, f.rows, leftQ, top, f.dots);
   drawQr(ctx, f.rows, rightQ, top, f.dots);
   const part = p.part || {};
-  const block = (x, maxMm) => {
+  const block = (x, maxMm, align = "left") => {
     for (const [t, [pt, y]] of [[part.part_no, J.pn], [jewelStem(p), J.stem], [p.location, J.loc]]) {
       if (!t) continue;
       let size = pt * s;
       font(ctx, size, "Arial, Helvetica, sans-serif");
       while (size > 2.4 && ctx.measureText(t).width / PX > maxMm) { size -= 0.2; font(ctx, size, "Arial, Helvetica, sans-serif"); }
-      text(ctx, t, x, y + dy);
+      text(ctx, t, x, y + dy, align);
     }
   };
-  // More space pushes each flap's text away from its QR (the left one right,
-  // the right one left); the default 0.4 mm is the tag as printed on 8 Dec.
+  // The same space between each QR and its text (8 Dec 2026: "both side me
+  // space equal nhi h"): the left text starts `gap` after the left QR, the
+  // right text ends `gap` before the right QR (right-aligned, a mirror).
   const tl = leftQ + f.side + gap;
   block(tl, J.leftEnd + lx - tl);
-  const tr = J.rightStart + dx + rx - (gap - J.gap);
-  block(tr, rightQ - gap - tr);
+  const tr = rightQ - gap;
+  block(tr, tr - (J.rightStart - 1 + dx + rx), "right");
 }
 
 // The QR a label gets on this PC: its squares (n), dots a square (dots; auto

@@ -238,7 +238,7 @@ function jewelHtml(packets, zoom) {
     const qr = qrSvgString(jewelQr(p), { size: 200, quiet: 0 });
     return `<div class="lbl">
     <div class="q" style="left:${J.edge}mm">${qr}</div>${lines(p, `left:${(J.edge + 7.2 + J.gap).toFixed(1)}mm`)}
-    <div class="q" style="right:${J.edge}mm">${qr}</div>${lines(p, `left:${J.rightStart}mm`)}
+    <div class="q" style="right:${J.edge}mm">${qr}</div>${lines(p, `right:${(J.edge + 7.2 + J.gap).toFixed(1)}mm;text-align:right`)}
   </div>`;
   }).join("")}</body></html>`;
 }
