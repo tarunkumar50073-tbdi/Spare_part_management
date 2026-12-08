@@ -586,8 +586,19 @@ function TuneControls({ tune, setTune, size, packet }) {
             () => setTune({ ...tune, lx: r1((tune.lx || 0) - 0.5) }), () => setTune({ ...tune, lx: r1((tune.lx || 0) + 0.5) }), "◀ Left", "Right ▶")}
           {step("Right flap (QR + text)", `${(tune.rx || 0) > 0 ? "+" : ""}${r1(tune.rx || 0)}`, " mm",
             () => setTune({ ...tune, rx: r1((tune.rx || 0) - 0.5) }), () => setTune({ ...tune, rx: r1((tune.rx || 0) + 0.5) }), "◀ Left", "Right ▶")}
-          {step("Space QR ↔ text", r1(tune.gap ?? 0.4), " mm",
-            () => setTune({ ...tune, gap: Math.max(0, r1((tune.gap ?? 0.4) - 0.2)) }), () => setTune({ ...tune, gap: Math.min(6, r1((tune.gap ?? 0.4) + 0.2)) }), "− Less", "More +")}
+          {[["L", "Left"], ["R", "Right"]].map(([k, name]) => {
+            const g = tune[`gap${k}`] ?? tune.gap ?? 0.4, t = tune[`text${k}`] ?? 100;
+            return (
+              <React.Fragment key={k}>
+                {step(`${name} space QR ↔ text`, r1(g), " mm",
+                  () => setTune({ ...tune, [`gap${k}`]: Math.max(0, r1(g - 0.2)) }),
+                  () => setTune({ ...tune, [`gap${k}`]: Math.min(6, r1(g + 0.2)) }), "− Less", "More +")}
+                {step(`${name} text size`, Math.round(t), "%",
+                  () => setTune({ ...tune, [`text${k}`]: Math.max(50, t - 5) }),
+                  () => setTune({ ...tune, [`text${k}`]: Math.min(200, t + 5) }), "− Smaller", "Bigger +")}
+              </React.Fragment>
+            );
+          })}
         </>}
       </div>
       <p className="mt-1 text-[11.5px] text-slate-400">Saved on this PC for this label size. Print darker / lighter: the printer's own Darkness setting (its driver).</p>

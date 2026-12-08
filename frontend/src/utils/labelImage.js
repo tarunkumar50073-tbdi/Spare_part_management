@@ -28,7 +28,7 @@ const TUNE_KEY = "dx_label_tune_v1";
 // lx / rx / gap: the jewellery tag only (8 Dec 2026: "left right text and qr
 // size ... text and qr k bich me space sab adjustable"): each flap moved on
 // its own, and the space between each QR and its text.
-const BASE_TUNE = { dx: 0, dy: 0, mod: null, text: 100, lx: 0, rx: 0, gap: 0.4 };
+const BASE_TUNE = { dx: 0, dy: 0, mod: null, text: 100, lx: 0, rx: 0, gap: 0.4, gapL: null, gapR: null, textL: 100, textR: 100 };
 // Sizes tuned on the store's own printer, by "w x h".
 // 20 x 20 polyester roll (14 Nov 2026 test print: everything sat ~1.5 mm left
 // and the code's first "T" was cut): 1.5 mm right, the code a size smaller.
@@ -239,15 +239,19 @@ function drawJewel(ctx, p, tune) {
   const f = jewelFit(p, tune);
   const J = JEWEL, s = tune.text / 100, dx = tune.dx || 0, dy = tune.dy || 0;
   const top = Math.min(Math.max(0, (12 - f.side) / 2 + dy), 12 - f.side);
-  const lx = tune.lx || 0, rx = tune.rx || 0, gap = tune.gap ?? J.gap;
+  // Each flap its own space and text size (8 Dec 2026: "both side ... +- ka
+  // alg alg button de"); gapL / gapR start from the one space set before.
+  const lx = tune.lx || 0, rx = tune.rx || 0;
+  const gapL = tune.gapL ?? tune.gap ?? J.gap, gapR = tune.gapR ?? tune.gap ?? J.gap;
+  const sL = s * ((tune.textL ?? 100) / 100), sR = s * ((tune.textR ?? 100) / 100);
   const leftQ = Math.max(0, J.edge + dx + lx), rightQ = Math.min(60 - f.side, 60 - J.edge - f.side + dx + rx);
   drawQr(ctx, f.rows, leftQ, top, f.dots);
   drawQr(ctx, f.rows, rightQ, top, f.dots);
   const part = p.part || {};
-  const block = (x, maxMm, align = "left") => {
+  const block = (x, maxMm, align, k) => {
     for (const [t, [pt, y]] of [[part.part_no, J.pn], [jewelStem(p), J.stem], [p.location, J.loc]]) {
       if (!t) continue;
-      let size = pt * s;
+      let size = pt * k;
       font(ctx, size, "Arial, Helvetica, sans-serif");
       while (size > 2.4 && ctx.measureText(t).width / PX > maxMm) { size -= 0.2; font(ctx, size, "Arial, Helvetica, sans-serif"); }
       text(ctx, t, x, y + dy, align);
@@ -256,10 +260,10 @@ function drawJewel(ctx, p, tune) {
   // The same space between each QR and its text (8 Dec 2026: "both side me
   // space equal nhi h"): the left text starts `gap` after the left QR, the
   // right text ends `gap` before the right QR (right-aligned, a mirror).
-  const tl = leftQ + f.side + gap;
-  block(tl, J.leftEnd + lx - tl);
-  const tr = rightQ - gap;
-  block(tr, tr - (J.rightStart - 1 + dx + rx), "right");
+  const tl = leftQ + f.side + gapL;
+  block(tl, J.leftEnd + lx - tl, "left", sL);
+  const tr = rightQ - gapR;
+  block(tr, tr - (J.rightStart - 1 + dx + rx), "right", sR);
 }
 
 // The QR a label gets on this PC: its squares (n), dots a square (dots; auto
