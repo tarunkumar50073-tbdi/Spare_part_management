@@ -25,7 +25,10 @@ const PX = DOTS_PER_MM;                // dots per mm
 const PT = 0.3528;                     // mm per point
 
 const TUNE_KEY = "dx_label_tune_v1";
-const BASE_TUNE = { dx: 0, dy: 0, mod: null, text: 100 };
+// lx / rx / gap: the jewellery tag only (8 Dec 2026: "left right text and qr
+// size ... text and qr k bich me space sab adjustable"): each flap moved on
+// its own, and the space between each QR and its text.
+const BASE_TUNE = { dx: 0, dy: 0, mod: null, text: 100, lx: 0, rx: 0, gap: 0.4 };
 // Sizes tuned on the store's own printer, by "w x h".
 // 20 x 20 polyester roll (14 Nov 2026 test print: everything sat ~1.5 mm left
 // and the code's first "T" was cut): 1.5 mm right, the code a size smaller.
@@ -236,7 +239,8 @@ function drawJewel(ctx, p, tune) {
   const f = jewelFit(p, tune);
   const J = JEWEL, s = tune.text / 100, dx = tune.dx || 0, dy = tune.dy || 0;
   const top = Math.min(Math.max(0, (12 - f.side) / 2 + dy), 12 - f.side);
-  const leftQ = Math.max(0, J.edge + dx), rightQ = Math.min(60 - f.side, 60 - J.edge - f.side + dx);
+  const lx = tune.lx || 0, rx = tune.rx || 0, gap = tune.gap ?? J.gap;
+  const leftQ = Math.max(0, J.edge + dx + lx), rightQ = Math.min(60 - f.side, 60 - J.edge - f.side + dx + rx);
   drawQr(ctx, f.rows, leftQ, top, f.dots);
   drawQr(ctx, f.rows, rightQ, top, f.dots);
   const part = p.part || {};
@@ -249,10 +253,12 @@ function drawJewel(ctx, p, tune) {
       text(ctx, t, x, y + dy);
     }
   };
-  const lx = leftQ + f.side + J.gap;
-  block(lx, J.leftEnd - lx);
-  const rx = J.rightStart + dx;
-  block(rx, rightQ - J.gap - rx);
+  // More space pushes each flap's text away from its QR (the left one right,
+  // the right one left); the default 0.4 mm is the tag as printed on 8 Dec.
+  const tl = leftQ + f.side + gap;
+  block(tl, J.leftEnd + lx - tl);
+  const tr = J.rightStart + dx + rx - (gap - J.gap);
+  block(tr, rightQ - gap - tr);
 }
 
 // The QR a label gets on this PC: its squares (n), dots a square (dots; auto

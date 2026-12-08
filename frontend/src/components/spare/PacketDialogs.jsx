@@ -8,7 +8,7 @@ import { fmtDate, num } from "../../lib/format.js";
 import { barcodeService } from "../../services/barcodeService.js";
 import { packetService } from "../../services/packetService.js";
 import { printLabels } from "../../utils/barcodeRender.js";
-import { LABEL_LIMITS, LABEL_SIZES, packetLabelsHtml, tinyQr } from "../../utils/packetLabels.js";
+import { LABEL_LIMITS, LABEL_SIZES, isJewel, packetLabelsHtml, tinyQr } from "../../utils/packetLabels.js";
 import { defaultTune, labelPng, qrFit, savedTune, saveTune } from "../../utils/labelImage.js";
 import { HelperStillPrinting, helperPrint, helperStatus, pickPrinter, savePrinter } from "../../utils/labelHelper.js";
 
@@ -465,6 +465,7 @@ const SIZE_KEY = "dx_packet_label_size_v3";
 const DEFAULT_SIZE = { key: "P20" };
 // What every size prints since 13 Nov 2026 (utils/packetLabels.js): the QR and its code only.
 const TINY_LINES = "QR and the TB code only (the QR carries the code and the model no.)";
+const JEWEL_LINES = "ring tag: the QR (the code) on both flaps, Part No., date code and location beside each";
 
 function savedSize() {
   try { return JSON.parse(localStorage.getItem(SIZE_KEY)) || DEFAULT_SIZE; } catch { return DEFAULT_SIZE; }
@@ -519,7 +520,7 @@ function LabelSizePicker({ ls }) {
         </div>
       )}
       <p className="mt-1.5 text-[12px] text-slate-500 dark:text-slate-400">
-        {sizeOk ? `${size.w} × ${size.h} mm — ${TINY_LINES}. Set the same size on the label printer.`
+        {sizeOk ? `${size.w} × ${size.h} mm — ${isJewel(size.w, size.h) ? JEWEL_LINES : TINY_LINES}. Set the same size on the label printer.`
           : `Size must be ${LABEL_LIMITS.minW}–${LABEL_LIMITS.maxW} mm wide and ${LABEL_LIMITS.minH}–${LABEL_LIMITS.maxH} mm high.`}
       </p>
       {/* Labels print through this PC's browser, to the printer plugged into
@@ -579,6 +580,15 @@ function TuneControls({ tune, setTune, size, packet }) {
           () => setTune({ ...tune, mod: Math.max(3, fit.dots - 1) }), () => setTune({ ...tune, mod: Math.min(fit.most, fit.dots + 1) }), "− Smaller", "Bigger +")}
         {step("Text size", Math.round(tune.text), "%",
           () => setTune({ ...tune, text: Math.max(50, tune.text - 5) }), () => setTune({ ...tune, text: Math.min(200, tune.text + 5) }), "− Smaller", "Bigger +")}
+        {/* The jewellery tag: each flap on its own and the QR-text space (8 Dec 2026). */}
+        {isJewel(size.w, size.h) && <>
+          {step("Left flap (QR + text)", `${(tune.lx || 0) > 0 ? "+" : ""}${r1(tune.lx || 0)}`, " mm",
+            () => setTune({ ...tune, lx: r1((tune.lx || 0) - 0.5) }), () => setTune({ ...tune, lx: r1((tune.lx || 0) + 0.5) }), "◀ Left", "Right ▶")}
+          {step("Right flap (QR + text)", `${(tune.rx || 0) > 0 ? "+" : ""}${r1(tune.rx || 0)}`, " mm",
+            () => setTune({ ...tune, rx: r1((tune.rx || 0) - 0.5) }), () => setTune({ ...tune, rx: r1((tune.rx || 0) + 0.5) }), "◀ Left", "Right ▶")}
+          {step("Space QR ↔ text", r1(tune.gap ?? 0.4), " mm",
+            () => setTune({ ...tune, gap: Math.max(0, r1((tune.gap ?? 0.4) - 0.2)) }), () => setTune({ ...tune, gap: Math.min(6, r1((tune.gap ?? 0.4) + 0.2)) }), "− Less", "More +")}
+        </>}
       </div>
       <p className="mt-1 text-[11.5px] text-slate-400">Saved on this PC for this label size. Print darker / lighter: the printer's own Darkness setting (its driver).</p>
     </div>
