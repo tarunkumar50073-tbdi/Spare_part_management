@@ -104,7 +104,7 @@ export default function IdentifyBar({
       </div>
       <div id="scan-tabpanel" role="tabpanel" aria-labelledby={`scan-tab-${tab}`} className={compact ? "p-3" : "p-4"}>
         {tab === "SCAN" && (
-          <ScanPanel variant="bare" compact={compact} onCode={onScan} busy={busy}
+          <ScanPanel variant="bare" compact={compact} onCode={onScan} busy={busy} allowCamera
             hint={compact ? "Scan the next part…" : "Waiting for scan…"} focusSignal={focusSignal} />
         )}
         {tab === "SEARCH" && (

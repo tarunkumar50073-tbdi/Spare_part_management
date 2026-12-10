@@ -29,12 +29,28 @@ const SLOW_TYPING_HINT = "That was typed by hand — this box takes the scanner 
 // data-scan-nofocus (clicking a choice card there must not steal the caret).
 const KEEP_FOCUS = "[role='dialog'],[data-scan-nofocus]";
 
+// The PC / tablet remembers the last way in (gun or camera) — 10 Dec 2026.
+const METHOD_KEY = "dx_scan_method";
+const savedMethod = () => {
+  try { return localStorage.getItem(METHOD_KEY) === "camera" ? "camera" : "gun"; } catch { return "gun"; }
+};
+// The browser opens a camera only on a secure page (https or localhost); the
+// plain-http Wi-Fi door (http://192.168.x.x:5770) cannot.
+const secureCamera = () =>
+  typeof window !== "undefined" && window.isSecureContext && !!navigator.mediaDevices?.getUserMedia;
+const NO_CAMERA_HERE = "Camera works only on the https link (digi-store.dxtbdi.com) or on this PC itself — the Wi-Fi http link cannot open a camera. Use the scanner gun here.";
+
 export default function ScanPanel({
   onCode, busy = false, autoFocus = true, hint, variant = "card", slowTypingHint = SLOW_TYPING_HINT,
   compact = false,
+  allowCamera = false, // the caller offers the Gun / Camera switch (Scan Part)
   focusSignal, // changes when the caller wants the gun field focused again (a form / dialog closed)
 }) {
-  const [method, setMethod] = useState("gun"); // "gun" | "camera"
+  const [method, setMethodState] = useState(() => (allowCamera && secureCamera() ? savedMethod() : "gun")); // "gun" | "camera"
+  const setMethod = (m) => {
+    setMethodState(m);
+    try { localStorage.setItem(METHOD_KEY, m); } catch { /* private mode */ }
+  };
   const [value, setValue] = useState("");
   const [warn, setWarn] = useState("");
   const [camError, setCamError] = useState("");
@@ -54,11 +70,14 @@ export default function ScanPanel({
   const startSeqRef = useRef(0); // invalidates an in-flight async camera start
   useEffect(() => { busyRef.current = busy; }, [busy]);
 
-  // Scan is GUN-ONLY by policy (user decision 2026-10-05): the camera method is
-  // disabled so the toggle never shows and the gun is the only way in. The camera
-  // code below is kept (unreachable) so it can be re-enabled if tablet scanning is
-  // ever wanted — flip this back to the secure-context check.
-  const cameraCapable = false;
+  // Gun-only from 5 Oct 2026; on 10 Dec 2026 he asked for a Gun / Camera switch
+  // on Scan Part. Callers that don't pass allowCamera stay gun-only.
+  const cameraCapable = allowCamera && secureCamera();
+  const pickCamera = () => {
+    if (!cameraCapable) { setCamError(NO_CAMERA_HERE); return; }
+    setCamError("");
+    setMethod("camera");
+  };
 
   // ---------- gun: keep the field ready for the next scan ----------
   // preventScroll: the field takes the keys but the page stays where the
@@ -175,7 +194,7 @@ export default function ScanPanel({
         : name === "NotReadableError" ? "Camera is in use by another app."
         : "Camera could not start.";
       setCamError(`${msg} Use the scanner gun instead.`);
-      setMethod("gun");
+      setMethodState("gun"); // this time only — the saved choice stays
     }
   };
 
@@ -214,17 +233,18 @@ export default function ScanPanel({
     >
       {/* Both methods offered — the camera tab only appears where the browser
           can actually open a camera (secure context); otherwise, gun only. */}
-      {cameraCapable && (
+      {allowCamera && (
         <div className={`mx-auto flex max-w-md gap-2 ${compact ? "mb-2" : bare ? "mb-3" : "mb-4"}`}>
-          <button type="button" onClick={() => setMethod("gun")} disabled={busy}
+          <button type="button" onClick={() => { setCamError(""); setMethod("gun"); }} disabled={busy} aria-pressed={method === "gun"}
             className={`flex-1 rounded-lg py-2.5 text-sm font-semibold ${
               method === "gun" ? "bg-toyotared text-white" : "bg-slate-100 text-slate-700 dark:bg-navy-800 dark:text-slate-200"}`}>
             <ScanLine size={16} className="inline-block align-[-3px] mr-1.5" aria-hidden="true" />Scanner gun
           </button>
-          <button type="button" onClick={() => setMethod("camera")} disabled={busy}
+          <button type="button" onClick={pickCamera} disabled={busy} aria-pressed={method === "camera"}
+            title={cameraCapable ? "Scan with this device's camera" : NO_CAMERA_HERE}
             className={`flex-1 rounded-lg py-2.5 text-sm font-semibold ${
               method === "camera" ? "bg-toyotared text-white" : "bg-slate-100 text-slate-700 dark:bg-navy-800 dark:text-slate-200"}`}>
-            <Camera size={16} className="inline-block align-[-3px] mr-1.5" aria-hidden="true" />Tablet camera
+            <Camera size={16} className="inline-block align-[-3px] mr-1.5" aria-hidden="true" />Camera
           </button>
         </div>
       )}

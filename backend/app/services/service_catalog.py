@@ -37,7 +37,7 @@ SERVICES = [
     # Tag mode went with the lot tags on 17 Oct 2026 — paper waste.)
     {"key": "scan_part", "title": "Scan Part", "route": "/scan-part",
      "category": "Inventory", "icon": "📷", "mod": "scan_part",
-     "keywords": ["scan", "barcode", "qr", "gun", "camera", "issue", "receive", "return",
+     "keywords": ["scan", "barcode", "qr", "gun", "camera", "camera scan", "camera se scan", "mobile camera", "switch camera", "gun ya camera", "issue", "receive", "return",
                   "location", "rgp", "rework", "inspection",
                   "supplier barcode", "supplier qr code", "qr code", "mapping", "label",
                   # 10 Nov 2026: several labels of one part to one person in one issue.
