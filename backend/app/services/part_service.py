@@ -11,6 +11,7 @@ from app.repositories.supplier_repository import SupplierRepository
 from app.services.audit_log_service import AuditLogService
 from app.services.live_stock_service import LiveStockService
 from app.utils.db_tx import atomic
+from app.utils.rate_list import has_rate, list_rate
 from app.utils.exceptions import NotFoundError, ConflictError
 from app.utils.excel_io import (bulk_import, build_template, build_export, normalize_header, sheets_from_upload,
                                 to_number, to_text)
@@ -279,6 +280,8 @@ class PartService:
             raise ConflictError(f"Part no {data['part_no']} already exists")
         if data.get("store_code") == SPARE_STORE and not data.get("category"):
             data = {**data, "category": SPARE_CATEGORY}   # every spare's broad group
+        if not has_rate(data.get("unit_price")) and list_rate(data["part_no"]) is not None:
+            data = {**data, "unit_price": list_rate(data["part_no"])}   # store Rate List
         # The part and its audit row commit together, or neither does.
         with atomic():
             part = self.repo.create(**data)
@@ -415,6 +418,8 @@ class PartService:
                 new_fields["min_stock_level"] = 0
             if new_fields["uom"] is None:
                 new_fields["uom"] = "PCS"
+            if not has_rate(new_fields.get("unit_price")) and list_rate(part_no) is not None:
+                new_fields["unit_price"] = list_rate(part_no)   # store Rate List
             if new_fields["category"] is None and store_code == SPARE_STORE:
                 new_fields["category"] = SPARE_CATEGORY
             # The row's own Section wins over the one the upload was made from.
