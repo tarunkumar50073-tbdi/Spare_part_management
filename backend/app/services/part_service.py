@@ -11,7 +11,7 @@ from app.repositories.supplier_repository import SupplierRepository
 from app.services.audit_log_service import AuditLogService
 from app.services.live_stock_service import LiveStockService
 from app.utils.db_tx import atomic
-from app.utils.rate_list import has_rate, list_rate
+from app.utils.rate_list import all_rates, has_rate, list_rate
 from app.utils.exceptions import NotFoundError, ConflictError
 from app.utils.excel_io import (bulk_import, build_template, build_export, normalize_header, sheets_from_upload,
                                 to_number, to_text)
@@ -333,6 +333,7 @@ class PartService:
         section_ids = _section_ids()
         parts = _parts_by_no()
         suppliers = {}
+        rate_list = all_rates()   # read once, not per new row
 
         def row_processor(raw_row):
             part_no = to_text(raw_row.get("part_no"))
@@ -418,8 +419,8 @@ class PartService:
                 new_fields["min_stock_level"] = 0
             if new_fields["uom"] is None:
                 new_fields["uom"] = "PCS"
-            if not has_rate(new_fields.get("unit_price")) and list_rate(part_no) is not None:
-                new_fields["unit_price"] = list_rate(part_no)   # store Rate List
+            if not has_rate(new_fields.get("unit_price")) and list_rate(part_no, rate_list) is not None:
+                new_fields["unit_price"] = list_rate(part_no, rate_list)   # store Rate List
             if new_fields["category"] is None and store_code == SPARE_STORE:
                 new_fields["category"] = SPARE_CATEGORY
             # The row's own Section wins over the one the upload was made from.

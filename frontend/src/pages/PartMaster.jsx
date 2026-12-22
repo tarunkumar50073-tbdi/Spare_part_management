@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import toast from "react-hot-toast";
-import { Pencil, Trash2, Search, Repeat2, Camera, ImageOff, ImagePlus, X, QrCode, Download } from "lucide-react";
+import { Pencil, Trash2, Search, Repeat2, Camera, ImageOff, ImagePlus, X, QrCode, Download, Upload } from "lucide-react";
 import api from "../services/api.js";
 import Table from "../components/Table.jsx";
 import Badge from "../components/Badge.jsx";
@@ -11,6 +11,7 @@ import PhotoCapture, { MAX_SHOTS } from "../components/PhotoCapture.jsx";
 import { useConfirm } from "../components/ConfirmDialog.jsx";
 import Pagination from "../components/Pagination.jsx";
 import ExcelActions from "../components/ExcelActions.jsx";
+import RateUploadDialog from "../components/RateUploadDialog.jsx";
 import Can, { useCan } from "../components/Can.jsx";
 import { partService } from "../services/partService.js";
 import { supplierService } from "../services/supplierService.js";
@@ -87,6 +88,7 @@ export default function PartMaster() {
   const [capture, setCapture] = useState(null);
   const canEdit = useCan("part_master", "update");     // E: edit a part, its photo
   const canCreate = useCan("part_master", "create");   // C: Add Part
+  const [rateUpload, setRateUpload] = useState(false);
   const [counts, setCounts] = useState(null);
   const [page, setPage] = useState(1);
   const [modalOpen, setModalOpen] = useState(false);
@@ -606,6 +608,13 @@ export default function PartMaster() {
             aria-label="Download the QR list PDF" title="Download the QR list (PDF)">
             <Download size={16} aria-hidden="true" />
           </button>
+          {/* Rate Upload (22 Dec 2026): only Part No + Rate are read from the file. */}
+          {canEdit && (
+            <button type="button" className="btn-secondary" onClick={() => setRateUpload(true)}
+              title="Upload an Excel with Part No + Rate — only the rates change">
+              <Upload size={16} aria-hidden="true" /> Rate Upload
+            </button>
+          )}
           {/* No Line / Machine / Die button since 30 Oct 2026: nothing records a
               line or machine since Confirm Installation went. */}
           <ExcelActions
@@ -711,6 +720,8 @@ export default function PartMaster() {
         <PhotoCapture part={capture.part} first={capture.file}
           onSave={(files) => uploadPhoto(capture.part, files)} onClose={() => setCapture(null)} />
       )}
+      <RateUploadDialog open={rateUpload} onClose={() => setRateUpload(false)}
+        onDone={() => { load(); loadCounts(); }} />
 
       <Modal open={Boolean(viewing)} onClose={() => setViewing(null)} size="xl"
         title={viewing ? `${viewing.part_no} — ${viewing.part_name}` : "Photo"}

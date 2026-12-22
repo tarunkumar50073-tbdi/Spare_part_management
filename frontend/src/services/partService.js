@@ -24,6 +24,17 @@ export const partService = {
     if (store_code) formData.append("store_code", store_code);
     return api.post("/parts/import/preview", formData, { headers: { "Content-Type": "multipart/form-data" } });
   },
+  // Rate Upload (22 Dec 2026): an Excel with Part No + Rate; preview, then apply.
+  previewRates: (file) => {
+    const formData = new FormData();
+    formData.append("file", file);
+    return api.post("/parts/rates/preview", formData, { headers: { "Content-Type": "multipart/form-data" } });
+  },
+  applyRates: (file) => {
+    const formData = new FormData();
+    formData.append("file", file);
+    return api.post("/parts/rates/apply", formData, { headers: { "Content-Type": "multipart/form-data" } });
+  },
   importHistory: (limit) => api.get("/parts/import/history", { params: { limit } }),
   // Racks / categories / sub categories of the store (and section), with counts.
   filterOptions: (params) => api.get("/parts/filter-options", { params }),

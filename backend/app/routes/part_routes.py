@@ -258,6 +258,31 @@ def import_parts():
     )
 
 
+@bp.route("/rates/preview", methods=["POST"])
+@permission_required("part_master", "update")
+def rate_upload_preview():
+    """Rate Upload (22 Dec 2026): any Excel with Part No + Rate columns -
+    old rate -> new rate per part, nothing written."""
+    from app.services import rate_upload_service
+    file = request.files.get("file")
+    if not file or file.filename == "":
+        raise BadRequestError("No file uploaded")
+    return success_response(rate_upload_service.preview(file.stream.read(), current_user()), "Preview ready")
+
+
+@bp.route("/rates/apply", methods=["POST"])
+@permission_required("part_master", "update")
+def rate_upload_apply():
+    from app.services import rate_upload_service
+    file = request.files.get("file")
+    if not file or file.filename == "":
+        raise BadRequestError("No file uploaded")
+    res = rate_upload_service.apply(file.stream.read(), current_user(), file.filename)
+    if res["changed"] or res["filled"]:
+        _parts_changed(rates=res["changed"] + res["filled"])
+    return success_response(res, f"{res['changed']} rates changed, {res['filled']} filled")
+
+
 @bp.route("/import/history", methods=["GET"])
 @permission_required("part_master", "view")
 def import_history():
